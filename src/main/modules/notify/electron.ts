@@ -1,22 +1,23 @@
 import { BrowserWindow, Notification } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { NavigateTarget } from '@shared/types'
-import { broadcast } from '../../broadcast'
 import { getSettings } from '../../settings'
-import { showMainWindow } from '../../window'
+import { sendToMainWindow } from '../../window'
 import { findProject } from '../projects/store'
 import { Notifier } from './notifier'
+import type { Notice } from './rules'
 
 /** Held until closed: a Notification that is garbage collected never fires its click. */
 const live = new Set<Notification>()
 
 function navigate(target: NavigateTarget): void {
-  showMainWindow()
-  broadcast(IPC.uiNavigate, target)
+  sendToMainWindow(IPC.uiNavigate, target)
 }
 
-export function createNotifier(): Notifier {
+export function createNotifier(record: (n: Notice) => boolean, paused: () => boolean): Notifier {
   return new Notifier({
+    record,
+    paused,
     settings: () => getSettings().notifications,
     appFocused: () => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()),
     show: ({ title, body }, onClick) => {

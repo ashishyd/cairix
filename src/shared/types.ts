@@ -336,6 +336,8 @@ export interface ChangesOverviewItem {
   files: number
   errors: number
   warnings: number
+  /** Findings that look like a credential. */
+  secrets: number
 }
 
 export interface FixProposal {
@@ -640,6 +642,23 @@ export interface RunsSnapshot {
 
 /** Where a notification click should land. */
 export type NavigateTarget = { kind: 'project'; projectId: string; tab: string } | { kind: 'machine'; page: string }
+
+// ───────────────────────── Alerts ─────────────────────────
+
+export type AlertKind = 'runs' | 'tasks' | 'audits' | 'agents' | 'servers' | 'mac' | 'secrets' | 'checks' | 'deps' | 'summary'
+
+export interface AlertItem {
+  id: string
+  /** Same problem, same key: used to avoid repeating it. */
+  key?: string
+  kind: AlertKind
+  title: string
+  body: string
+  target: NavigateTarget
+  projectId?: string
+  at: number
+  read: boolean
+}
 
 // ───────────────────────── Environment files ─────────────────────────
 

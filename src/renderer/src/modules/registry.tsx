@@ -1,6 +1,7 @@
-import { Puzzle, Bot, Sparkles, Zap, GitCompare, Play, Plug, ScanSearch, Activity, SquareTerminal, History, KeyRound, GitBranch, HeartPulse, Container, CalendarClock, Keyboard, GraduationCap, Layers, Wifi, PlaneTakeoff, Gauge, type LucideIcon } from 'lucide-react'
+import { Bell, Puzzle, Bot, Sparkles, Zap, GitCompare, Play, Plug, ScanSearch, Activity, SquareTerminal, History, KeyRound, GitBranch, HeartPulse, Container, CalendarClock, Keyboard, GraduationCap, Layers, Wifi, PlaneTakeoff, Gauge, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Project, Workspace } from '@shared/types'
+import { AlertsView } from './alerts/AlertsView'
 import { TasksPanel } from './tasks/TasksPanel'
 import { PluginsView } from './plugins/PluginsView'
 import { ActionsView } from './actions/ActionsView'
@@ -48,6 +49,7 @@ export interface RendererModule {
 }
 
 export const RENDERER_MODULES: RendererModule[] = [
+  { id: 'alerts', title: 'Alerts', icon: Bell, machinePage: AlertsView },
   { id: 'scripts', title: 'Scripts', icon: Play, projectTab: ScriptsPanel },
   { id: 'env', title: 'Env', icon: KeyRound, projectTab: EnvPanel },
   { id: 'git', title: 'Git', icon: GitBranch, projectTab: GitPanel },

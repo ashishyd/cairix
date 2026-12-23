@@ -2,6 +2,7 @@ import type { ContributionKind, PluginInfo, PluginNotification, PluginsListResul
 import type { GenerateLessonRequest, LearnSnapshot, Lesson } from './learn'
 import type { Settings, SettingsPatch } from './settings-types'
 import type {
+  AlertItem,
   ActionContext,
   ActionDraft,
   ActionPreview,
@@ -208,6 +209,14 @@ export interface CairixAPI {
     installHook(): Promise<HistorySnapshot>
     removeHook(): Promise<HistorySnapshot>
     onChange(cb: (snapshot: HistorySnapshot) => void): Unsubscribe
+  }
+  alerts: {
+    /** Newest first. */
+    list(): Promise<AlertItem[]>
+    /** Without ids, marks everything read. */
+    markRead(ids?: string[]): Promise<void>
+    clear(): Promise<void>
+    onChange(cb: (alerts: AlertItem[]) => void): Unsubscribe
   }
   runs: {
     /** Finished runs, newest first. Persisted across restarts. */

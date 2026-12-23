@@ -5,7 +5,7 @@ import type { AgentCli, ChangedFile, ChangesState, Finding, FixProposal } from '
 import { readJson, writeJsonAtomic } from '../../json-store'
 import { z } from 'zod'
 import { buildReviewPrompt, CliError, diffForAi, parseReview, reviewArgs, runClaude, type RunClaudeOptions } from './ai'
-import { quickFixPatch, runChecks } from './checks'
+import { quickFixPatch, runChecks, isSecretFinding } from './checks'
 import { aiFix, applyPatch, checkPatch, patchFiles } from './fix'
 import { readChanges, type RepoChanges } from './git'
 
@@ -187,7 +187,7 @@ export class ChangesService {
           found.push({
             top: repo.top,
             isRoot: repo.top === p.path,
-            item: { projectId: p.id, name: p.name, branch: repo.branch, files: repo.entries.length, errors: checks.filter((f) => f.severity === 'error').length, warnings: checks.filter((f) => f.severity === 'warning').length }
+            item: { projectId: p.id, name: p.name, branch: repo.branch, files: repo.entries.length, errors: checks.filter((f) => f.severity === 'error').length, warnings: checks.filter((f) => f.severity === 'warning').length, secrets: checks.filter(isSecretFinding).length }
           })
         } catch {
           /* a project we can't read is simply not listed */

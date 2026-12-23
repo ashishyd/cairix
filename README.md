@@ -19,7 +19,7 @@ Add the folders you work in. Cairix finds every project inside them (monorepo ap
 - **Health** — a project tab: tool versions against what the project asks for (`.nvmrc`, `engines`, `.python-version`, `requires-python`, `go.mod`, `packageManager`) with a fix hint, duplicate or mismatched lockfiles, an on-request outdated/vulnerable dependency report (npm and pnpm), and the folders using disk (`node_modules`, `.next`, `dist`, `.venv`…) with a guarded Clean.
 - **Shared deps** — a Machine page that scans `node_modules` in every project you added, finds packages installed at the same name and version in more than one place, and shows how much disk one shared copy would free. “Share selected” keeps one copy in `~/.cairix/shared-deps` and turns each byte-identical file in your projects into a hard link (no symlinks, so Node resolves modules exactly as before). Trusted projects with nothing running only; files that differ are skipped; undo by reinstalling. Needs projects and `~` on the same disk.
 - **Containers** — Docker containers on this Mac grouped by Compose project (linked to your projects), with start, stop, restart and logs (tokens masked).
-- **Schedules** — run a script or a read-only agent task every N minutes/hours/days, daily at a time on chosen weekdays, or when a project's commit changes. A laptop that slept still catches up once, within 6 hours.
+- **Schedules** — run a script or a read-only agent task every N minutes/hours/days, daily at a time on chosen weekdays, or when a project's commit changes. A laptop that slept still catches up once, within 6 hours. Automatic agent runs share a limit of 10 a day, and you are notified when a schedule cannot start.
 - **Port warnings** — before a script starts, Cairix works out the port it will use (`--port`, `PORT=`, `.env`, the framework default) and, if something already holds it, offers to stop that process first.
 - **Logs** — search inside a run's output, and click a file path in a stack trace to open it at that line in Cursor or VS Code.
 - **Env** — a project tab for `.env*` files: keys at a glance, values hidden until you click the eye (and hidden again after 15 s), a comparison with `.env.example` (missing, empty and unknown keys, one click to add what is missing), a warning when a `.env` is not git-ignored or is already committed, and edits that touch only the line you change.
@@ -28,6 +28,7 @@ Add the folders you work in. Cairix finds every project inside them (monorepo ap
 - **Auto-restart** — a repeat button on any script brings it back when it crashes (waits 1, 2, 4, 8, 16 s; gives up after 5 crashes in 2 minutes with one “keeps crashing” notification). Stopping it yourself, a normal exit, or a port clash never restarts it. Extra arguments are kept.
 - **Open at login** — Settings → Startup. Starts quietly in the menu bar with no window; only the installed app registers itself, never a dev run.
 - **Notifications** — a macOS notification when a script fails (or a run of 15 s or more finishes), and when an agent task or audit completes. Clicking it opens the right page. Each category, and “only when Cairix is in the background”, is a setting, with a “send a test” button.
+- **Alerts** — a background watcher and a saved inbox: an agent waiting after a long turn, two agents editing the same files, a project server that stops, a nearly full disk or a Mac that stays slow, a likely secret in uncommitted changes, plus script, task, audit and schedule results. Quiet hours, per-project mute and burst grouping silence the banners; the inbox keeps everything. It never calls Claude. Off until you turn them on, because they use the network or are a choice: failing pull request checks (through `gh`, every 5 minutes), vulnerable packages (daily) and a morning summary. The menu bar menu lists what needs you, running servers and scripts, and can pause banners.
 - **Agents** — live Claude Code sessions and Cursor workers/plans (read-only).
 - **Review** — one project tab for Overview, Changes, Tasks, and Audit:
   - **Changes** — instant checks (secrets, debug leftovers, conflict markers, risky patterns), optional Claude AI review, fix with diff preview and undo, learn links
@@ -58,7 +59,7 @@ pnpm dev            # electron-vite dev server with hot reload
 | `CAIRIX_E2E_APP=…/Cairix.app/Contents/MacOS/Cairix pnpm e2e` | The same scenario against a packaged build |
 | `node tests/e2e/native-shot.mjs` | Screenshots the real window (vibrancy, traffic lights). Needs Screen Recording permission |
 | `pnpm icons` | Regenerates every icon from `build/*.svg` |
-| `pnpm dist:mac` | Builds the app and DMG/zip, then installs to `/Applications` |
+| `pnpm dist:mac` | Builds the app and DMG/zip into `dist/` (use `pnpm deploy:mac` to install) |
 
 `CAIRIX_USER_DATA=/some/dir` points Cairix at throwaway settings/projects instead of your real ones. `CAIRIX_HOME=/some/dir` makes the Agents view read a fake home folder.
 

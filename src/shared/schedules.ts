@@ -2,6 +2,8 @@ import type { Schedule, ScheduleTrigger } from './types'
 
 /** A missed daily run still fires if Cairix wakes up within this long after it was due (a laptop that was asleep). */
 export const CATCHUP_MS = 6 * 3_600_000
+/** Agent runs spend Claude money, so automatic ones share one daily allowance. */
+export const MAX_AUTO_AGENT_RUNS_PER_DAY = 10
 export const MIN_INTERVAL_MINUTES = 1
 export const MAX_INTERVAL_MINUTES = 60 * 24 * 30
 

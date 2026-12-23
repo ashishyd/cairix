@@ -8,6 +8,7 @@ import {
   Package,
   Plug,
   Activity,
+  Bell,
   GraduationCap,
   Keyboard,
   CalendarClock,
@@ -25,27 +26,30 @@ import {
   Layers,
   Rewind,
   Trash2,
+  Pin,
+  PinOff,
   type LucideIcon
 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { MODULES, isModuleEnabled } from '@shared/modules'
 import type { Project, Workspace } from '@shared/types'
 import { cx } from '@/lib/util'
 import { useShortcut } from '@/lib/commands'
 import { busyCount, useAgentsStore } from '@/stores/agents-store'
+import { unreadCount, useAlertsStore } from '@/stores/alerts-store'
 import { usePortsStore, countServers } from '@/stores/ports-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { isActive, useScriptsStore } from '@/stores/scripts-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useUiStore } from '@/stores/ui-store'
 import { BrandLogo } from './BrandLogo'
-import { IconButton, StatusDot } from './ui'
+import { Button, Dialog, IconButton, StatusDot } from './ui'
 
-const MACHINE_ICONS: Record<string, LucideIcon> = { ports: Plug, processes: Activity, keymap: Keyboard, learn: GraduationCap, containers: Container, schedules: CalendarClock, runs: History, history: SquareTerminal, agents: Bot, actions: Zap, plugins: Puzzle, wifi: Wifi, slowdown: Gauge, shareddeps: Layers, flight: Rewind }
+const MACHINE_ICONS: Record<string, LucideIcon> = { alerts: Bell, ports: Plug, processes: Activity, keymap: Keyboard, learn: GraduationCap, containers: Container, schedules: CalendarClock, runs: History, history: SquareTerminal, agents: Bot, actions: Zap, plugins: Puzzle, wifi: Wifi, slowdown: Gauge, shareddeps: Layers, flight: Rewind }
 
 // Machine pages split by how you use them; any id not listed lands in Tools so new modules still show up.
 const MACHINE_GROUPS: { title: string; ids: string[] }[] = [
-  { title: 'This Mac', ids: ['ports', 'processes', 'containers', 'agents', 'slowdown', 'wifi', 'shareddeps'] },
+  { title: 'This Mac', ids: ['alerts', 'ports', 'processes', 'containers', 'agents', 'slowdown', 'wifi', 'shareddeps'] },
   { title: 'Automate', ids: ['schedules', 'runs', 'history', 'actions', 'flight', 'plugins'] },
   { title: 'More', ids: [] }
 ]
@@ -134,6 +138,7 @@ function ProjectNode({ project, ws, depth, byParent, runningIds }: { project: Pr
 function WorkspaceNode({ ws, runningIds }: { ws: Workspace; runningIds: Set<string> }): React.JSX.Element {
   const { collapsed, toggleCollapsed } = useUiStore()
   const { rescan, remove, setTrust } = useProjectsStore()
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const open = !collapsed.has(ws.id)
   const byParent = useMemo(() => {
     const map = new Map<string | null, Project[]>()
@@ -157,16 +162,21 @@ function WorkspaceNode({ ws, runningIds }: { ws: Workspace; runningIds: Set<stri
         )}
         <span className="hidden items-center group-hover:flex">
           <IconButton icon={RefreshCw} label="Rescan for projects" size={13} onClick={() => void rescan(ws.id)} />
-          <IconButton icon={Trash2} label="Remove folder from Cairix" size={13} tone="danger" onClick={() => void remove(ws.id)} />
+          <IconButton icon={Trash2} label="Remove folder from Cairix" size={13} tone="danger" onClick={() => setConfirmRemove(true)} />
         </span>
       </div>
       {open && (roots.length > 0 ? roots.map((p) => <ProjectNode key={p.id} project={p} ws={ws} depth={1} byParent={byParent} runningIds={runningIds} />) : <p className="px-8 py-1 text-sm text-cx-faint">No projects found</p>)}
+      {confirmRemove && (
+        <Dialog title={`Remove ${ws.name} from Cairix?`} onClose={() => setConfirmRemove(false)} width={440} footer={<><Button onClick={() => setConfirmRemove(false)}>Cancel</Button><Button variant="danger" onClick={() => { setConfirmRemove(false); void remove(ws.id) }}>Remove</Button></>}>
+          <p className="text-cx-muted">Scripts Cairix started from it are stopped. The files on disk are not touched.</p>
+        </Dialog>
+      )}
     </div>
   )
 }
 
 export function Sidebar(): React.JSX.Element {
-  const { view, go, setAddFolder, setSettings } = useUiStore()
+  const { view, go, setAddFolder, setSettings, pins, togglePin, collapsed, toggleCollapsed } = useUiStore()
   const kAdd = useShortcut('folder.add')
   const kSettings = useShortcut('settings.open')
   const workspaces = useProjectsStore((s) => s.workspaces)
@@ -177,13 +187,37 @@ export function Sidebar(): React.JSX.Element {
   const runningIds = useMemo(() => new Set(Object.values(runs).filter(isActive).map((r) => r.projectId)), [runs])
   const machine = MODULES.filter((m) => m.scope === 'machine' && isModuleEnabled(m, enabledModules))
   const learn = MODULES.filter((m) => m.scope === 'learn' && isModuleEnabled(m, enabledModules))
+  // "More tools" is closed until opened, so it is stored as an opened id rather than a collapsed one.
+  const moreOpen = collapsed.has('nav:more')
+  const activeId = view.kind === 'machine' ? view.page : ''
+  const pinned = pins.flatMap((id) => [...machine, ...learn].filter((m) => m.id === id))
   const claimed = new Set(MACHINE_GROUPS.flatMap((g) => g.ids))
-  const machineGroups = MACHINE_GROUPS.map((g) => ({
-    title: g.title,
-    items: g.ids.length > 0 ? g.ids.flatMap((id) => machine.filter((m) => m.id === id)) : machine.filter((m) => !claimed.has(m.id))
-  })).filter((g) => g.items.length > 0)
+  const rest = [
+    ...MACHINE_GROUPS.map((g) => ({ title: g.title === 'This Mac' ? 'Machine' : g.title, items: g.ids.length > 0 ? g.ids.flatMap((id) => machine.filter((m) => m.id === id)) : machine.filter((m) => !claimed.has(m.id)) })),
+    { title: 'Learn', items: learn }
+  ]
+    // The page you are on stays visible even while the list is closed.
+    .map((g) => ({ title: g.title, items: g.items.filter((m) => !pins.includes(m.id) && (moreOpen || m.id === activeId)) }))
+    .filter((g) => g.items.length > 0)
   const servers = countServers(snapshot)
   const working = busyCount(useAgentsStore((s) => s.snapshot))
+  const unread = useAlertsStore(unreadCount)
+
+  const badge = (id: string): React.ReactNode => {
+    if (id === 'alerts' && unread > 0) return <span title={`${unread} unread`} className="rounded-md bg-cx-warning/15 px-1.5 text-xs font-medium text-cx-warning">{unread}</span>
+    if (id === 'ports' && servers > 0) return <span className="rounded-md bg-cx-hover px-1.5 text-xs font-medium text-cx-muted">{servers}</span>
+    if (id === 'agents' && working > 0) return <span title={`${working} working`} className="rounded-md bg-cx-warning/15 px-1.5 text-xs font-medium text-cx-warning">{working}</span>
+    return undefined
+  }
+  // The pin button overlays the row (buttons cannot nest) and shows on hover or keyboard focus.
+  const item = (m: (typeof MODULES)[number]): React.JSX.Element => (
+    <div key={m.id} className="group/item relative">
+      <NavItem icon={MACHINE_ICONS[m.id] ?? Terminal} label={m.title} active={activeId === m.id} onClick={() => go({ kind: 'machine', page: m.id })} trailing={<span className="group-focus-within/item:mr-7 group-hover/item:mr-7">{badge(m.id)}</span>} />
+      <span className="absolute inset-y-0 right-1 flex items-center opacity-0 focus-within:opacity-100 group-hover/item:opacity-100">
+        <IconButton icon={pins.includes(m.id) ? PinOff : Pin} label={pins.includes(m.id) ? `Unpin ${m.title}` : `Pin ${m.title}`} size={13} onClick={() => togglePin(m.id)} />
+      </span>
+    </div>
+  )
 
   return (
     <aside
@@ -204,34 +238,17 @@ export function Sidebar(): React.JSX.Element {
           )}
         </Section>
 
-        {machineGroups.map((g) => (
+        {pinned.length > 0 && <Section title="This Mac">{pinned.map(item)}</Section>}
+
+        <button onClick={() => toggleCollapsed('nav:more')} aria-expanded={moreOpen} className="no-drag mt-4 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-[5px] text-left text-cx-muted hover:bg-cx-hover/50">
+          {moreOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          More tools
+        </button>
+        {rest.map((g) => (
           <Section key={g.title} title={g.title}>
-            {g.items.map((m) => (
-              <NavItem
-                key={m.id}
-                icon={MACHINE_ICONS[m.id] ?? Terminal}
-                label={m.title}
-                active={view.kind === 'machine' && view.page === m.id}
-                onClick={() => go({ kind: 'machine', page: m.id })}
-                trailing={
-                  m.id === 'ports' && servers > 0 ? (
-                    <span className="rounded-md bg-cx-hover px-1.5 text-xs font-medium text-cx-muted">{servers}</span>
-                  ) : m.id === 'agents' && working > 0 ? (
-                    <span title={`${working} working`} className="rounded-md bg-cx-warning/15 px-1.5 text-xs font-medium text-cx-warning">{working}</span>
-                  ) : undefined
-                }
-              />
-            ))}
+            {g.items.map(item)}
           </Section>
         ))}
-
-        {learn.length > 0 && (
-          <Section title="Learn">
-            {learn.map((m) => (
-              <NavItem key={m.id} icon={MACHINE_ICONS[m.id] ?? Terminal} label={m.title} active={view.kind === 'machine' && view.page === m.id} onClick={() => go({ kind: 'machine', page: m.id })} />
-            ))}
-          </Section>
-        )}
       </div>
 
       <div className="no-drag flex items-center gap-2 border-t border-cx-border/70 px-3 py-2.5">

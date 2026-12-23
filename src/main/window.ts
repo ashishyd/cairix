@@ -3,8 +3,10 @@ import { join } from 'path'
 import { z } from 'zod'
 import { readJson, writeJsonAtomic } from './json-store'
 import { isSafeExternalUrl } from './security'
+import { getSettings } from './settings'
 
 let mainWindow: BrowserWindow | null = null
+const loaded = new WeakSet<BrowserWindow>()
 
 const boundsSchema = z.object({
   x: z.number().optional(),
@@ -49,6 +51,7 @@ export function createMainWindow(opts: { vibrancy: boolean; showOnReady?: boolea
     }
   })
   mainWindow = win
+  win.webContents.once('did-finish-load', () => loaded.add(win))
 
   // Started as a login item: stay in the menu bar until the user opens us.
   win.once('ready-to-show', () => opts.showOnReady !== false && win.show())
@@ -85,10 +88,22 @@ export function createMainWindow(opts: { vibrancy: boolean; showOnReady?: boolea
   return win
 }
 
-export function showMainWindow(): void {
+/** Brings the window back, creating it again if it was closed (Cairix keeps running in the menu bar). */
+export function showMainWindow(): BrowserWindow | null {
+  if (!app.isReady()) return null // start-up creates the window itself
   const win = getMainWindow()
-  if (!win) return
+  if (!win) return createMainWindow({ vibrancy: getSettings().vibrancy }) // shows itself once ready
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
+  return win
+}
+
+/** Shows the window and sends it a message, waiting for the page when the window is new. */
+export function sendToMainWindow(channel: string, payload?: unknown): void {
+  const win = showMainWindow()
+  if (!win) return
+  const send = (): void => win.webContents.send(channel, payload)
+  if (loaded.has(win)) send()
+  else win.webContents.once('did-finish-load', send)
 }

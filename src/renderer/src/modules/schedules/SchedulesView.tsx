@@ -1,6 +1,6 @@
 import { CalendarClock, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { describeTrigger, upcomingRuns } from '@shared/schedules'
+import { describeTrigger, MAX_AUTO_AGENT_RUNS_PER_DAY, upcomingRuns } from '@shared/schedules'
 import type { Schedule, ScheduleDraft, ScriptDef, TaskAgent } from '@shared/types'
 import { Button, Chip, Dialog, EmptyState, IconButton, Segmented, Toggle } from '@/components/ui'
 import { errMsg, timeAgo } from '@/lib/util'
@@ -203,7 +203,7 @@ export function SchedulesView(): React.JSX.Element {
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Schedules</h1>
-          <p className="mt-0.5 text-cx-muted">Run a script or an agent task automatically. Cairix has to be open (it can sit in the menu bar).</p>
+          <p className="mt-0.5 text-cx-muted">Run a script or an agent task automatically. Cairix has to be open (it can sit in the menu bar). Agent tasks start on their own at most {MAX_AUTO_AGENT_RUNS_PER_DAY} times a day.</p>
         </div>
         <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>New schedule</Button>
       </div>

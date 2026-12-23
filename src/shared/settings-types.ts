@@ -21,9 +21,29 @@ export interface NotificationSettings {
   tasks: boolean
   /** Audits finishing or failing. */
   audits: boolean
+  /** Agents waiting for you or editing the same files. */
+  agents: boolean
+  /** A project's server stopping. */
+  servers: boolean
+  /** Disk nearly full, or the Mac slow for a while. */
+  mac: boolean
+  /** A likely credential in uncommitted changes. */
+  secrets: boolean
+  /** Failing checks on a project's pull request. Uses the network. */
+  checks: boolean
+  /** Daily look for vulnerable packages. Uses the network. */
+  deps: boolean
+  /** One morning summary, at `summaryAt`. */
+  summary: boolean
+  summaryAt: string
+  /** `HH:MM`, or '' for no quiet hours. */
+  quietFrom: string
+  quietTo: string
+  /** Project ids that raise no banners. */
+  mutedProjects: string[]
 }
 
-export const DEFAULT_NOTIFICATIONS: NotificationSettings = { enabled: true, onlyInBackground: true, runs: true, tasks: true, audits: true }
+export const DEFAULT_NOTIFICATIONS: NotificationSettings = { enabled: true, onlyInBackground: true, runs: true, tasks: true, audits: true, agents: true, servers: true, mac: true, secrets: true, checks: false, deps: false, summary: false, summaryAt: '09:00', quietFrom: '', quietTo: '', mutedProjects: [] }
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark'

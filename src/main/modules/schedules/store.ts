@@ -28,17 +28,24 @@ const schedule = z.object({
   lastMessage: z.string().max(300).optional()
 })
 export const draftSchema = schedule.omit({ id: true, createdAt: true, lastRunAt: true, lastStatus: true, lastMessage: true }).extend({ id: z.string().optional() })
-const file = z.object({ version: z.literal(1), schedules: z.array(schedule) })
+const file = z.object({
+  version: z.literal(1),
+  schedules: z.array(schedule),
+  agentRuns: z.object({ day: z.string(), count: z.number() }).optional()
+})
 
 export type StoredSchedule = Schedule & { createdAt: number }
 
 export class ScheduleStore {
   private list: StoredSchedule[]
+  private agentRuns?: { day: string; count: number }
   private readonly path: string
 
   constructor(dir: string, private readonly onChange: () => void = () => undefined) {
     this.path = join(dir, 'schedules.json')
-    this.list = readJson(this.path, file, () => ({ version: 1 as const, schedules: [] })).schedules as StoredSchedule[]
+    const stored = readJson<z.infer<typeof file>>(this.path, file, () => ({ version: 1, schedules: [] }))
+    this.list = stored.schedules as StoredSchedule[]
+    this.agentRuns = stored.agentRuns
   }
 
   all(): StoredSchedule[] {
@@ -46,6 +53,17 @@ export class ScheduleStore {
   }
   get(id: string): StoredSchedule | undefined {
     return this.list.find((s) => s.id === id)
+  }
+
+  /** Automatic agent runs started on the day of `now` (local time). */
+  agentRunsOn(now: number): number {
+    return this.agentRuns?.day === new Date(now).toDateString() ? this.agentRuns.count : 0
+  }
+
+  /** Adds to (or with -1 gives back) that day's count. Saved, so a restart does not reset the limit. */
+  countAgentRun(now: number, by: 1 | -1 = 1): void {
+    this.agentRuns = { day: new Date(now).toDateString(), count: Math.max(0, this.agentRunsOn(now) + by) }
+    this.persist()
   }
 
   /** Validates and saves a draft. A changed trigger starts counting from now, not from the old one. */
@@ -80,7 +98,7 @@ export class ScheduleStore {
   }
 
   private persist(): void {
-    writeJsonAtomic(this.path, { version: 1, schedules: this.list })
+    writeJsonAtomic(this.path, { version: 1, schedules: this.list, agentRuns: this.agentRuns })
     this.onChange()
   }
 }

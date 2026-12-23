@@ -58,6 +58,39 @@ describe('FlightService', () => {
   })
 })
 
+describe('FlightService when switched off', () => {
+  it('reads nothing, and never logs what happened while it was off', async () => {
+    const t = makeTree({ 'p/pnpm-lock.yaml': 'x' })
+    cleanups.push(t.cleanup)
+    let on = true
+    let now = 100
+    let branch = 'main'
+    let reads = 0
+    const svc = new FlightService({
+      file: join(t.root, 'flight.json'),
+      now: () => now,
+      isEnabled: () => on,
+      projects: () => [{ id: 'p1', name: 'proj', path: join(t.root, 'p'), trusted: true, hasGit: true }],
+      git: async (_cwd, args) => (reads++, args.includes('--abbrev-ref') ? branch : 'c'.repeat(40)),
+      lastPassAt: () => null,
+      failedRuns: () => [{ runId: 'r1', projectId: 'p1', projectName: 'proj', scriptName: 'dev', endedAt: 50, exitCode: 1 }]
+    })
+    on = false
+    await svc.tick()
+    expect(reads).toBe(0)
+    expect(svc.list()).toEqual([])
+    on = true
+    await svc.tick() // baseline
+    on = false
+    branch = 'while-off'
+    now = 200
+    await svc.tick()
+    on = true
+    await svc.tick()
+    expect(svc.list()).toEqual([])
+  })
+})
+
 describe('FlightService.sinceGood', () => {
   it('returns only changes after the last pass and up to the failure, oldest first', async () => {
     const t = makeTree({ 'p/pnpm-lock.yaml': 'x' })

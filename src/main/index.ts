@@ -6,7 +6,7 @@ import { shouldShowWindowOnStart } from './login'
 import { getLoginEnv } from './shell-env'
 import { applyNativeSettings, getSettings, onSettingsChange } from './settings'
 import { createTray, resourcePath } from './tray'
-import { createMainWindow, getMainWindow, showMainWindow } from './window'
+import { createMainWindow, getMainWindow, sendToMainWindow, showMainWindow } from './window'
 
 app.setName('Cairix')
 
@@ -23,8 +23,7 @@ function registerHotkey(accelerator: string): void {
   if (!accelerator) return
   try {
     const ok = globalShortcut.register(accelerator, () => {
-      showMainWindow()
-      getMainWindow()?.webContents.send(IPC.uiOpenPalette)
+      sendToMainWindow(IPC.uiOpenPalette)
     })
     if (ok) registeredHotkey = accelerator
   } catch {
@@ -74,7 +73,8 @@ if (!app.requestSingleInstanceLock()) {
     void getLoginEnv() // warm the cache (takes ~2 s with nvm); the first script run shouldn't pay for it
     modules = registerModules()
     createMainWindow({ vibrancy: settings.vibrancy, showOnReady: shouldShowWindowOnStart(app.getLoginItemSettings()) })
-    createTray(showMainWindow)
+    const pause = modules.pause
+    createTray({ show: showMainWindow, go: (target) => sendToMainWindow(IPC.uiNavigate, target), pause })
     registerHotkey(settings.globalHotkey)
 
     let prev = settings
@@ -86,10 +86,7 @@ if (!app.requestSingleInstanceLock()) {
       prev = next
     })
 
-    app.on('activate', () => {
-      if (getMainWindow()) showMainWindow()
-      else createMainWindow({ vibrancy: getSettings().vibrancy })
-    })
+    app.on('activate', () => showMainWindow())
   })
 
   // Closing the window keeps Cairix in the menu bar (dev servers it started keep running).

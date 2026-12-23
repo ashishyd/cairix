@@ -1,3 +1,4 @@
+import { useSettingsStore } from '@/stores/settings-store'
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react'
 import { cx } from '@/lib/util'
 import { useToastStore } from '@/stores/toast-store'
@@ -6,9 +7,11 @@ const ICONS = { success: CircleCheck, error: CircleAlert, info: Info }
 const TONES = { success: 'text-cx-success', error: 'text-cx-danger', info: 'text-cx-accent-text' }
 
 export function Toasts(): React.JSX.Element {
+  // Stay above the Pulse bar instead of covering it.
+  const pulse = useSettingsStore((x) => x.settings.pulse)
   const { toasts, dismiss } = useToastStore()
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex flex-col items-center gap-2" aria-live="polite">
+    <div className={cx('pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2', pulse ? 'bottom-16' : 'bottom-5')} aria-live="polite">
       {toasts.map((t) => {
         const Icon = ICONS[t.kind]
         return (

@@ -20,6 +20,7 @@ import { ActionDialogs } from './modules/actions/ActionDialogs'
 import { useActionsStore } from './stores/actions-store'
 import { usePluginsStore } from './stores/plugins-store'
 import { useAgentsStore } from './stores/agents-store'
+import { useAlertsStore } from './stores/alerts-store'
 import { useHistoryStore } from './stores/history-store'
 import { useRunsStore } from './stores/runs-store'
 import { useProcessesStore } from './stores/processes-store'
@@ -75,7 +76,7 @@ function TopBar(): React.JSX.Element {
         className="no-drag flex h-8 w-[min(440px,26%)] shrink-0 items-center gap-2 rounded-lg border border-cx-border bg-cx-raised px-3 text-left text-cx-faint transition-colors hover:border-cx-accent/60"
       >
         <Search size={14} />
-        <span className="min-w-0 flex-1 truncate">Jump to anything, run a script, or ask Claude</span>
+        <span className="min-w-0 flex-1 truncate">Jump to anything or ask Claude</span>
         {kPalette && <Kbd>{kPalette}</Kbd>}
       </button>
       <div className="flex min-w-0 flex-1 basis-0 justify-end">
@@ -116,6 +117,7 @@ export default function App(): React.JSX.Element {
       useActionsStore.getState().load(),
       useHistoryStore.getState().load(),
       useRunsStore.getState().load(),
+      useAlertsStore.getState().load(),
       usePluginsStore.getState().load()
     ]).catch((e) => toast.error(`Could not start: ${errMsg(e)}`))
     const offPalette = window.cairix.app.onOpenPalette(() => useUiStore.getState().setPalette(true))

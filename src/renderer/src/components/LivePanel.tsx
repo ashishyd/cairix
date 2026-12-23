@@ -36,7 +36,7 @@ export function LivePanel(): React.JSX.Element {
   const memKb = servers.reduce((n, e) => n + e.treeRssKb, 0)
 
   return (
-    <aside aria-label="Live now" className="hidden w-[272px] shrink-0 flex-col gap-5 xl:flex overflow-y-auto border-l border-cx-border bg-cx-surface p-4">
+    <aside aria-label="Live now" className="hidden w-[272px] shrink-0 flex-col gap-5 min-[1200px]:flex overflow-y-auto border-l border-cx-border bg-cx-surface p-4">
       <h2 className="text-md font-semibold">Live now</h2>
 
       <Group title="Scripts" empty="Nothing is running.">

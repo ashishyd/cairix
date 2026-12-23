@@ -5,6 +5,7 @@ import type { WidgetType } from '@shared/dashboard'
 import { Button, Chip, IconButton, StatusDot } from '@/components/ui'
 import { cx, errMsg, formatKb, timeAgo } from '@/lib/util'
 import { useAgentsStore } from '@/stores/agents-store'
+import { useAlertsStore } from '@/stores/alerts-store'
 import { isDevServer, usePortsStore } from '@/stores/ports-store'
 import { findProjectIn, projectLabel, useProjectsStore } from '@/stores/projects-store'
 import { useRunsStore } from '@/stores/runs-store'
@@ -260,7 +261,7 @@ function NeedCard({ tone, label, title, detail, action, onClick }: { tone: 'dang
         {label}
       </span>
       <p className="font-semibold">{title}</p>
-      <p className="text-sm text-cx-muted">{detail}</p>
+      <p className="line-clamp-2 text-sm text-cx-muted" title={detail}>{detail}</p>
       <div className="mt-auto pt-1">
         <Button size="sm" variant={tone === 'warning' ? 'primary' : 'secondary'} onClick={onClick}>{action}</Button>
       </div>
@@ -274,15 +275,25 @@ function NeedsWidget(): React.JSX.Element {
   const snap = useAgentsStore((s) => s.snapshot)
   const records = useRunsStore((s) => s.records)
   const items = useChangesOverview()
+  const { alerts, markRead } = useAlertsStore()
+  // Failed runs and waiting agents already have their own cards below.
+  const raised = alerts.filter((a) => !a.read && (a.kind === 'servers' || a.kind === 'mac' || a.kind === 'secrets' || a.kind === 'checks' || a.kind === 'deps' || a.key?.startsWith('collision:') || a.key === undefined && a.target.kind === 'machine' && a.target.page === 'schedules'))
   if (!items || !snap) return <Empty>Checking your projects and agents…</Empty>
   const failures = latestFailures(records, Date.now())
   const broken = items.filter((c) => c.errors > 0)
   const waiting = snap.sessions.filter((s) => s.kind === 'claude' && s.status === 'idle')
-  if (failures.length === 0 && broken.length === 0 && waiting.length === 0) {
+  if (failures.length === 0 && broken.length === 0 && waiting.length === 0 && raised.length === 0) {
     return <p className="flex items-center gap-2 rounded-lg bg-cx-success/10 p-3.5 text-cx-success"><CircleCheck size={15} /> Nothing needs you right now.</p>
   }
   return (
     <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {raised.slice(0, 3).map((a) => (
+        <NeedCard key={a.id} tone="warning" label="Alert" title={a.title} detail={a.body} action="Open"
+          onClick={() => {
+            void markRead([a.id])
+            go(a.target)
+          }} />
+      ))}
       {waiting.map((s) => (
         <NeedCard key={`a-${s.id}`} tone="warning" label={`Agent${s.projectName ? ` · ${s.projectName}` : ''}`} title="Claude Code is waiting for you" detail={s.title} action="Open agent"
           onClick={() => (s.projectId ? go({ kind: 'project', projectId: s.projectId, tab: 'tasks' }) : go({ kind: 'machine', page: 'agents' }))} />

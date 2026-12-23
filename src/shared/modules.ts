@@ -18,6 +18,14 @@ export interface ModuleManifest {
 
 export const MODULES: ModuleManifest[] = [
   {
+    id: 'alerts',
+    title: 'Alerts',
+    description: 'Watches in the background and tells you when an agent is waiting, a server stops, the disk fills up or a secret appears in your changes.',
+    scope: 'machine',
+    status: 'ready',
+    defaultEnabled: true
+  },
+  {
     id: 'scripts',
     title: 'Scripts',
     description: 'One-click package.json, Python, Make and Compose scripts for every project.',

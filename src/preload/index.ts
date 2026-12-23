@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { CairixAPI, Unsubscribe } from '@shared/api'
+import type { NavigateTarget } from '@shared/types'
 
 // The preload runs in a sandbox: it may import 'electron' and our own bundled
 // constants, nothing else. No zod, no node built-ins. Validation lives in main.
@@ -16,14 +17,35 @@ function on<T>(channel: string, cb: (payload: T) => void): Unsubscribe {
   return () => ipcRenderer.removeListener(channel, listener)
 }
 
+/** Main can send these right after recreating the window, before the page subscribes: keep the last one. */
+function held<T>(channel: string): (cb: (payload: T) => void) => Unsubscribe {
+  let handler: ((payload: T) => void) | undefined
+  let pending: { payload: T } | undefined
+  ipcRenderer.on(channel, (_e: IpcRendererEvent, payload: T) => {
+    if (handler) handler(payload)
+    else pending = { payload }
+  })
+  return (cb) => {
+    handler = cb
+    if (pending) cb(pending.payload)
+    pending = undefined
+    return () => {
+      if (handler === cb) handler = undefined
+    }
+  }
+}
+
+const onOpenPalette = held<void>(IPC.uiOpenPalette)
+const onNavigate = held<NavigateTarget>(IPC.uiNavigate)
+
 const api: CairixAPI = {
   app: {
     info: call(IPC.appInfo),
     openExternal: call(IPC.appOpenExternal),
     showInFolder: call(IPC.appShowInFolder),
     openInApp: call(IPC.appOpenInApp),
-    onOpenPalette: (cb) => on<void>(IPC.uiOpenPalette, () => cb()),
-    onNavigate: (cb) => on(IPC.uiNavigate, cb),
+    onOpenPalette: (cb) => onOpenPalette(() => cb()),
+    onNavigate: (cb) => onNavigate(cb),
     testNotification: call(IPC.notifyTest)
   },
   settings: {
@@ -118,6 +140,12 @@ const api: CairixAPI = {
     stop: call(IPC.processesStop),
     watch: call(IPC.processesWatch),
     onChange: (cb) => on(IPC.processesChanged, cb)
+  },
+  alerts: {
+    list: call(IPC.alertsList),
+    markRead: call(IPC.alertsMarkRead),
+    clear: call(IPC.alertsClear),
+    onChange: (cb) => on(IPC.alertsChanged, cb)
   },
   runs: {
     list: call(IPC.runsList),

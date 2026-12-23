@@ -190,6 +190,8 @@ function balanced(t: string): boolean {
 const findingId = (file: string, rule: string, text: string): string =>
   createHash('sha1').update(`${file}|${rule}|${text.trim()}`).digest('hex').slice(0, 12)
 
+export const isSecretFinding = (f: Finding): boolean => f.learn?.url === learnFor('secrets')?.url
+
 export function runChecks(files: DiffFile[]): Finding[] {
   const out: Finding[] = []
   for (const f of files) {

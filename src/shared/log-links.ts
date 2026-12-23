@@ -29,3 +29,16 @@ export function findFileRefs(text: string): FileRef[] {
   }
   return out.sort((a, b) => a.start - b.start)
 }
+
+export interface WrappedRef extends FileRef {
+  /** 1-based terminal cells, both inclusive. */
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+}
+
+/** One logical line as the terminal wrapped it: `rows` are full width (untrimmed), `firstY` is the first row's 1-based number. */
+export function findWrappedFileRefs(rows: string[], firstY: number): WrappedRef[] {
+  const cols = rows[0]?.length ?? 0
+  const cell = (i: number): { x: number; y: number } => ({ x: (i % cols) + 1, y: firstY + Math.floor(i / cols) })
+  return findFileRefs(rows.join('')).map((r) => ({ ...r, from: cell(r.start), to: cell(r.end - 1) }))
+}

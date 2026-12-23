@@ -44,6 +44,10 @@ export const IPC = {
   portsChanged: 'ports:changed',
   portsWatch: 'ports:watch',
 
+  alertsList: 'alerts:list',
+  alertsMarkRead: 'alerts:markRead',
+  alertsClear: 'alerts:clear',
+  alertsChanged: 'alerts:changed',
   agentsSnapshot: 'agents:snapshot',
 
   flightList: 'flight:list',

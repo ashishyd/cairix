@@ -208,6 +208,9 @@ await step('trust the folder and add it', async () => {
 
 await step('sidebar shows the nested project tree', async () => {
   const side = page.getByRole('complementary', { name: 'Sidebar' })
+  // Pinned pages show at once; open the rest so later steps can reach them.
+  if (await side.getByRole('button', { name: /^Schedules/ }).count()) throw new Error('unpinned pages should start closed')
+  await side.getByRole('button', { name: 'More tools' }).click()
   await side.getByText('web-app').first().waitFor({ timeout: 5000 })
   const text = await side.innerText()
   assert(text.includes('apps/site') && text.includes('apps/docs'), `monorepo children not nested under mono: ${text}`)
@@ -242,7 +245,8 @@ await step('the log opens on Run and shows the server output, readable', async (
     return m.slice(0, 3).map(Number)
   })
   const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-  assert(luminance < 0.45, `log text is too light on a light theme: rgb(${r}, ${g}, ${b})`)
+  const dark = await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  assert(dark ? luminance > 0.55 : luminance < 0.45, `log text does not contrast with the ${dark ? 'dark' : 'light'} theme: rgb(${r}, ${g}, ${b})`)
   await settle(); await page.screenshot({ path: join(shots, '06-log.png') })
 })
 
@@ -754,8 +758,12 @@ await step('Dashboard: pin a script, add widgets, reorder by drag and by keyboar
   await settle(); await page.screenshot({ path: join(shots, '21-dashboard-edit.png') })
 
   // drag "Projects" (right under it, so both stay on screen) before "Needs you"
+  // zoomed out so both fit: how tall "Needs you" is depends on what has happened so far
+  const zoom = (f) => app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(f), f)
+  await zoom(0.6)
   await page.locator('section[aria-label="Projects"]').dragTo(page.locator('section[aria-label="Needs you"]'))
   await page.waitForFunction(() => [...document.querySelectorAll('main section[aria-label]')].map((e) => e.getAttribute('aria-label')).filter((t) => t !== 'Getting started')[0] === 'Projects')
+  await zoom(1)
   // keyboard: move Projects down one place
   await page.getByRole('button', { name: 'Move Projects down' }).click()
   await page.waitForFunction(() => [...document.querySelectorAll('main section[aria-label]')].map((e) => e.getAttribute('aria-label')).filter((t) => t !== 'Getting started').slice(0, 2).join() === 'Needs you,Projects')
@@ -1109,10 +1117,18 @@ await step('Logs: search finds matches, and a file path in a stack trace opens i
 
   // click the stack-trace path: main resolves it inside the project and runs the (fake) editor with --goto
   await page.locator('div[role="status"]').first().waitFor({ state: 'detached', timeout: 15_000 }).catch(() => undefined) // a toast can sit on top of the log
-  const target = log.getByText(/server\.js:3:5/).first()
-  const box2 = await target.boundingBox()
-  const x = box2.x + box2.width * 0.85 // the path is at the end of the line
-  const y = box2.y + box2.height / 2
+  // the row that ends the path: a long line wraps, so find where its last characters actually are
+  const [x, y] = await log.getByText(/server\.js:3:5/).first().evaluate((row) => {
+    const range = document.createRange()
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+    let last = null
+    while (walker.nextNode()) if (walker.currentNode.textContent.trim()) last = walker.currentNode
+    const end = last.textContent.trimEnd().length
+    range.setStart(last, end - 2)
+    range.setEnd(last, end - 1)
+    const b = range.getBoundingClientRect()
+    return [b.x + b.width / 2, b.y + b.height / 2]
+  })
   await page.mouse.move(x - 20, y)
   await page.mouse.move(x, y, { steps: 5 })
   await new Promise((r) => setTimeout(r, 300)) // xterm resolves links on hover
@@ -1287,6 +1303,36 @@ await step('state persisted to disk', async () => {
   assert(projects.workspaces[0].projects.length === 5 && projects.workspaces[0].trusted === true, 'projects.json is wrong')
   const settings = JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8'))
   assert(settings.theme === 'dark' && settings.accent === 'violet', `settings.json is wrong: ${JSON.stringify(settings)}`)
+})
+
+await step('Alerts keeps what happened and opens the right page', async () => {
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Alerts/ }).click()
+  await page.getByRole('heading', { name: 'Alerts' }).waitFor()
+  await page.getByText('crash keeps crashing').first().waitFor()
+  await settle(); await page.screenshot({ path: join(shots, '28-alerts.png') })
+  await page.getByRole('button', { name: 'Mark all read' }).click()
+  await page.getByRole('button', { name: 'Mark all read' }).waitFor({ state: 'detached' })
+})
+
+await step('removing a folder asks first', async () => {
+  const side = page.getByRole('complementary', { name: 'Sidebar' })
+  await side.getByTitle(/cairix-fixture/).first().hover()
+  await side.getByRole('button', { name: 'Remove folder from Cairix' }).first().click()
+  await settle(); await page.screenshot({ path: join(shots, '29-remove.png') })
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await side.getByText('web-app').first().waitFor()
+})
+
+await step('a closed window can be reopened from the menu bar or a notification', async () => {
+  const opened = app.waitForEvent('window', { timeout: 10_000 })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible())?.close())
+  // second-instance calls the same function as the menu bar item, hotkey and notification click.
+  await app.evaluate(async ({ app }) => {
+    await new Promise((r) => setTimeout(r, 300))
+    app.emit('second-instance')
+  })
+  const next = await opened
+  await next.getByRole('complementary', { name: 'Sidebar' }).waitFor({ timeout: 10_000 })
 })
 
 await step('no renderer console errors', async () => {

@@ -202,7 +202,7 @@ export function SettingsDialog(): React.JSX.Element {
       </Group>
 
       <Group title="Notifications">
-        <Row title="Notify me" hint="A macOS notification when a script fails or a long one finishes, and when an agent task or audit completes. Clicking it opens the right page.">
+        <Row title="Notify me" hint="A macOS notification when a script fails or a long one finishes, when a schedule cannot start, and when an agent task or audit completes. Clicking it opens the right page. Everything also stays on the Alerts page.">
           <Toggle checked={settings.notifications.enabled} onChange={(enabled) => void patch({ notifications: { enabled } })} label="Notify me" />
         </Row>
         <Row title="Only when Cairix is in the background" hint="Stay quiet while a Cairix window is focused.">
@@ -217,13 +217,49 @@ export function SettingsDialog(): React.JSX.Element {
         <Row title="Audits">
           <Toggle checked={settings.notifications.audits} disabled={!settings.notifications.enabled} onChange={(audits) => void patch({ notifications: { audits } })} label="Notify for audits" />
         </Row>
+        <Row title="Agents" hint="Claude Code waiting after a turn of a minute or more, or two agents editing the same files.">
+          <Toggle checked={settings.notifications.agents} disabled={!settings.notifications.enabled} onChange={(agents) => void patch({ notifications: { agents } })} label="Notify for agents" />
+        </Row>
+        <Row title="Stopped servers" hint="A server in one of your projects that ran for a while and stopped. Cairix cannot tell a crash from Ctrl+C.">
+          <Toggle checked={settings.notifications.servers} disabled={!settings.notifications.enabled} onChange={(servers) => void patch({ notifications: { servers } })} label="Notify for stopped servers" />
+        </Row>
+        <Row title="This Mac" hint="The disk is almost full, or the Mac has been slow for five minutes.">
+          <Toggle checked={settings.notifications.mac} disabled={!settings.notifications.enabled} onChange={(mac) => void patch({ notifications: { mac } })} label="Notify about this Mac" />
+        </Row>
+        <Row title="Secrets" hint="Uncommitted changes that look like they contain a credential.">
+          <Toggle checked={settings.notifications.secrets} disabled={!settings.notifications.enabled} onChange={(secrets) => void patch({ notifications: { secrets } })} label="Notify for secrets" />
+        </Row>
+        <Row title="Failing pull request checks" hint="Every 5 minutes, asks GitHub through gh about your trusted projects. Uses the network.">
+          <Toggle checked={settings.notifications.checks} onChange={(checks) => void patch({ notifications: { checks } })} label="Notify for failing pull request checks" />
+        </Row>
+        <Row title="Vulnerable packages" hint="Once a day, runs your package manager's audit in trusted Node projects. Uses the network.">
+          <Toggle checked={settings.notifications.deps} onChange={(deps) => void patch({ notifications: { deps } })} label="Notify for vulnerable packages" />
+        </Row>
+        <Row title="Morning summary" hint="Failed runs, uncommitted projects and unread alerts, once a day.">
+          <span className="flex items-center gap-2">
+            <input type="time" value={settings.notifications.summaryAt} onChange={(e) => e.target.value && void patch({ notifications: { summaryAt: e.target.value } })} aria-label="Summary time" disabled={!settings.notifications.summary} className="no-drag rounded-lg border border-cx-border bg-cx-raised px-2 py-1 text-sm disabled:opacity-40" />
+            <Toggle checked={settings.notifications.summary} onChange={(summary) => void patch({ notifications: { summary } })} label="Send a morning summary" />
+          </span>
+        </Row>
+        <Row title="Quiet hours" hint="No banners between these times. Leave empty to turn off.">
+          <span className="flex items-center gap-2">
+            {(['quietFrom', 'quietTo'] as const).map((k) => (
+              <input key={k} type="time" value={settings.notifications[k]} onChange={(e) => void patch({ notifications: { [k]: e.target.value } })} aria-label={k === 'quietFrom' ? 'Quiet from' : 'Quiet until'} className="no-drag rounded-lg border border-cx-border bg-cx-raised px-2 py-1 text-sm" />
+            ))}
+          </span>
+        </Row>
+        {settings.notifications.mutedProjects.length > 0 && (
+          <Row title="Muted projects" hint={`${settings.notifications.mutedProjects.length} muted from the Alerts page.`}>
+            <Button size="sm" onClick={() => void patch({ notifications: { mutedProjects: [] } })}>Unmute all</Button>
+          </Row>
+        )}
         <Row title="Check that it works" hint="macOS may ask permission the first time. Allow it in System Settings → Notifications if you miss them.">
           <Button size="sm" onClick={() => void window.cairix.app.testNotification().then((ok) => (ok ? toast.success('Sent') : toast.error('Notifications are not available here.')), (e) => toast.error(errMsg(e)))}>Send a test</Button>
         </Row>
       </Group>
 
       <Group title="Code review">
-        <Row title="Review with AI automatically" hint="When pending changes settle, send only the changed lines to your local Claude CLI. Uses your Claude quota. Instant checks always run, free.">
+        <Row title="Review with AI automatically" hint="While the Changes tab is open and pending changes settle, send only the changed lines to your local Claude CLI. Uses your Claude quota. Instant checks always run, free.">
           <Toggle checked={settings.reviewWithAi} onChange={(reviewWithAi) => void patch({ reviewWithAi })} label="Review with AI automatically" />
         </Row>
       </Group>

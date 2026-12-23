@@ -1,4 +1,4 @@
-import { isDue, nextRunAt } from '@shared/schedules'
+import { isDue, MAX_AUTO_AGENT_RUNS_PER_DAY, nextRunAt } from '@shared/schedules'
 import type { Schedule, TaskAgent } from '@shared/types'
 import type { ScheduleStore, StoredSchedule } from './store'
 
@@ -10,6 +10,10 @@ export interface SchedulerDeps {
   startTask(t: { projectId: string; prompt: string; agent: TaskAgent }): Promise<void>
   /** Current commit of a project, for branch-change schedules. */
   headOf(projectId: string): Promise<string | undefined>
+  /** False while the Schedules module is switched off. */
+  isEnabled?(): boolean
+  /** An automatic run could not start. Told once, until that schedule works again. */
+  onProblem?(schedule: StoredSchedule, message: string): void
   /** How often to check. Tests shorten it. */
   tickMs?: number
   now?(): number
@@ -44,6 +48,10 @@ export class Scheduler {
 
   /** One pass over every enabled schedule. Exposed so tests can drive the clock. */
   async tick(): Promise<void> {
+    if (this.deps.isEnabled?.() === false) {
+      this.heads.clear() // commits made while off are not news later
+      return
+    }
     const now = this.now()
     for (const s of [...this.store.all()]) {
       if (!s.enabled || this.busy.has(s.id)) continue
@@ -53,8 +61,8 @@ export class Scheduler {
           const prev = this.heads.get(s.id)
           if (head) this.heads.set(s.id, head)
           // The first look only records where the project is; a change after that is the event.
-          if (prev !== undefined && head && head !== prev) await this.fire(s, 'the branch changed')
-        } else if (isDue(s, now)) await this.fire(s, 'on schedule')
+          if (prev !== undefined && head && head !== prev) await this.fire(s, 'the branch changed', true)
+        } else if (isDue(s, now)) await this.fire(s, 'on schedule', true)
       } catch {
         /* one broken schedule must not stop the others */
       }
@@ -68,20 +76,33 @@ export class Scheduler {
     return this.list().find((x) => x.id === id)!
   }
 
-  private async fire(s: StoredSchedule, why: string): Promise<void> {
+  /** `auto` is false for your own "Run now", which the daily allowance and alerts ignore. */
+  private async fire(s: StoredSchedule, why: string, auto = false): Promise<void> {
     this.busy.add(s.id)
     const at = this.now()
+    const failedBefore = s.lastStatus === 'failed'
     try {
       if (s.target.kind === 'script') {
         if (this.deps.isScriptActive(s.target.scriptId)) return this.store.record(s.id, { lastRunAt: at, lastStatus: 'skipped', lastMessage: `${s.target.label} was already running` })
         await this.deps.startScript(s.target.scriptId)
         this.store.record(s.id, { lastRunAt: at, lastStatus: 'started', lastMessage: `Started ${s.target.label} (${why})` })
       } else {
-        await this.deps.startTask({ projectId: s.target.projectId, prompt: s.target.prompt, agent: s.target.agent })
+        if (auto) {
+          if (this.store.agentRunsOn(at) >= MAX_AUTO_AGENT_RUNS_PER_DAY) return this.store.record(s.id, { lastRunAt: at, lastStatus: 'skipped', lastMessage: `Reached today's limit of ${MAX_AUTO_AGENT_RUNS_PER_DAY} automatic agent runs` })
+          this.store.countAgentRun(at) // counted first, so overlapping ticks cannot overshoot
+        }
+        try {
+          await this.deps.startTask({ projectId: s.target.projectId, prompt: s.target.prompt, agent: s.target.agent })
+        } catch (e) {
+          if (auto) this.store.countAgentRun(at, -1) // nothing ran, nothing spent
+          throw e
+        }
         this.store.record(s.id, { lastRunAt: at, lastStatus: 'started', lastMessage: `Started an agent task (${why})` })
       }
     } catch (e) {
-      this.store.record(s.id, { lastRunAt: at, lastStatus: 'failed', lastMessage: (e instanceof Error ? e.message : String(e)).slice(0, 280) })
+      const message = (e instanceof Error ? e.message : String(e)).slice(0, 280)
+      this.store.record(s.id, { lastRunAt: at, lastStatus: 'failed', lastMessage: message })
+      if (auto && !failedBefore) this.deps.onProblem?.(s, message)
     } finally {
       this.busy.delete(s.id)
     }

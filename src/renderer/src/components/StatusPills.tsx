@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MODULES, isModuleEnabled } from '@shared/modules'
-import type { SlowReport } from '@shared/types'
+import { macState, type MacStreak } from '@shared/mac-state'
 import { cx } from '@/lib/util'
 import { busyCount, useAgentsStore } from '@/stores/agents-store'
 import { countServers, usePortsStore } from '@/stores/ports-store'
@@ -12,11 +12,16 @@ const POLL_MS = 60_000
 
 /** The worst thing the Slow Mac check found, or null before the first answer. Polls only while visible. */
 function useMacState(enabled: boolean): 'fine' | 'slow' | 'bad' | null {
-  const [report, setReport] = useState<SlowReport | null>(null)
+  const [state, setState] = useState<'fine' | 'slow' | 'bad' | null>(null)
+  const streak = useRef<MacStreak>({ count: 0, at: 0 })
   useEffect(() => {
     if (!enabled) return
     const check = (): void => {
-      if (!document.hidden) window.cairix.slowdown.diagnose().then(setReport, () => undefined)
+      if (!document.hidden) window.cairix.slowdown.diagnose().then((report) => {
+        const next = macState(streak.current, report.findings, Date.now())
+        streak.current = next.streak
+        setState(next.state)
+      }, () => undefined)
     }
     check()
     const timer = setInterval(check, POLL_MS)
@@ -26,9 +31,7 @@ function useMacState(enabled: boolean): 'fine' | 'slow' | 'bad' | null {
       document.removeEventListener('visibilitychange', check)
     }
   }, [enabled])
-  if (!report) return null
-  if (report.findings.some((f) => f.severity === 'high')) return 'bad'
-  return report.findings.length > 0 ? 'slow' : 'fine'
+  return state
 }
 
 function Pill({ onClick, children, title }: { onClick: () => void; children: React.ReactNode; title: string }): React.JSX.Element {

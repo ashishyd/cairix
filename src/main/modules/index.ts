@@ -6,9 +6,12 @@ import { broadcast } from '../broadcast'
 import { getSettings } from '../settings'
 import { setTrayStatus } from '../tray'
 import { join } from 'path'
-import { app, shell } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import { claudeBin } from './changes/ai'
 import { registerActionsHandlers } from './actions/handlers'
+import { registerAlertsHandlers } from './alerts/handlers'
+import { AlertStore } from './alerts/store'
+import { Watcher } from './alerts/watch'
 import { openInMacApp } from './actions/exec'
 import { ActionStore } from './actions/store'
 import { git } from './changes/git'
@@ -78,6 +81,8 @@ import { ScriptRunner } from './scripts/runner'
 export interface Modules {
   runner: ScriptRunner
   ports: PortsService
+  /** Silences banners for `ms`; 0 resumes. Alerts are still kept. */
+  pause(ms: number): void
   /** Stop background work and child processes. Called when the app quits. */
   dispose(): void
 }
@@ -85,16 +90,30 @@ export interface Modules {
 export function registerModules(): Modules {
   let lastSnapshot: PortSnapshot | undefined
 
+  let pausedUntil = 0
+  const paused = (): boolean => Date.now() < pausedUntil
+
   const refreshTray = (): void => {
-    const servers = new Set<number>()
+    const servers = new Map<number, { port: number; name: string }>()
     for (const e of lastSnapshot?.entries ?? []) {
-      if ((e.category === 'dev' || e.category === 'database') && !e.protected) servers.add(e.footprintPid)
+      if ((e.category === 'dev' || e.category === 'database') && !e.protected && !servers.has(e.footprintPid)) servers.set(e.footprintPid, { port: e.port, name: e.projectName ?? e.name })
     }
-    const running = runner.list().filter((r) => r.status === 'running' || r.status === 'stopping').length
-    setTrayStatus({ dev: servers.size, runs: running }, getSettings().trayShowsPortCount)
+    const scripts = runner.list().filter((r) => r.status === 'running' || r.status === 'stopping').map((r) => `${r.projectName} · ${r.scriptName}`)
+    const unread = moduleOn('alerts')() ? alerts.all().filter((a) => !a.read) : []
+    setTrayStatus({ servers: [...servers.values()], scripts, alerts: unread.slice(0, 6).map((a) => ({ title: a.title, target: a.target })), paused: paused() }, unread.length, getSettings().trayShowsPortCount)
   }
 
-  const notifier = createNotifier()
+  /** Background work checks this each time, so switching a module off in Settings stops it. */
+  const moduleOn = (id: string) => (): boolean => {
+    const m = MODULES.find((x) => x.id === id)
+    return !!m && isModuleEnabled(m, getSettings().enabledModules)
+  }
+  const alerts: AlertStore = new AlertStore(app.getPath('userData'), () => {
+    broadcast(IPC.alertsChanged, alerts.all())
+    refreshTray()
+  })
+  // Every notice lands in the inbox first; the banner is decided afterwards.
+  const notifier = createNotifier((n) => !moduleOn('alerts')() || alerts.add(n), paused)
   const runHistory = new RunHistoryStore(app.getPath('userData'), (records) => broadcast(IPC.runsChanged, records))
 
   const configs = new ScriptConfigStore(app.getPath('userData'), (all) => broadcast(IPC.scriptsConfigsChanged, all))
@@ -168,10 +187,7 @@ export function registerModules(): Modules {
     home: process.env.CAIRIX_HOME || homedir(),
     // A fake home must not be undone by the real shell's HISTFILE / ZDOTDIR.
     env: process.env.CAIRIX_HOME ? {} : process.env,
-    isEnabled: () => {
-      const m = MODULES.find((x) => x.id === 'history')
-      return !!m && isModuleEnabled(m, getSettings().enabledModules)
-    },
+    isEnabled: moduleOn('history'),
     onChange: (snapshot) => broadcast(IPC.historyChanged, snapshot)
   })
 
@@ -236,16 +252,14 @@ export function registerModules(): Modules {
   let lastAgents: Awaited<ReturnType<AgentsService['snapshot']>>['sessions'] = []
   setInterval(() => void agents.snapshot().then((s) => (lastAgents = s.sessions), () => undefined), 5000).unref()
 
-  registerGitHandlers(
-    new GitService({
+  const gitService = new GitService({
       project: (id) => {
         const f = findProject(id)
         return f ? { path: f.project.path, trusted: f.workspace.trusted, name: f.workspace.name, hasGit: f.project.hasGit } : undefined
       }
-    })
-  )
-  registerHealthHandlers(
-    new HealthService({
+  })
+  registerGitHandlers(gitService)
+  const health = new HealthService({
       git: (cwd, args) => git(cwd, args),
       isRunning: (projectId) => runner.list().some((r) => r.projectId === projectId && (r.status === 'running' || r.status === 'stopping')),
       minKb: process.env.CAIRIX_HOG_MIN_KB ? Number(process.env.CAIRIX_HOG_MIN_KB) : undefined,
@@ -253,8 +267,8 @@ export function registerModules(): Modules {
         const f = findProject(id)
         return f ? { path: f.project.path, trusted: f.workspace.trusted, name: f.workspace.name, hasGit: f.project.hasGit } : undefined
       }
-    })
-  )
+  })
+  registerHealthHandlers(health)
   registerSharedDepsHandlers(
     new SharedDepsService({
       // A fake CAIRIX_HOME keeps tests out of the real home folder, like Agents and Commands.
@@ -265,18 +279,19 @@ export function registerModules(): Modules {
   )
   const containers = new ContainersService({ projectForFolder: (path) => resolveProjectForCwd(path) })
   registerContainersHandlers(containers)
-  registerSlowdownHandlers(
-    new SlowdownService({
+  const slowdown = new SlowdownService({
       run: runCommand,
       devProcesses: () => processes.entries('dev'),
       stopProcess: (pid, force) => processes.stopProcess({ pid, force, filter: 'dev' }),
       runningContainers: async () => (await containers.list()).containers.filter((c) => c.state === 'running').map((c) => ({ id: c.id, name: c.name })),
       stopContainer: async (id) => void (await containers.action(id, 'stop'))
-    })
-  )
+  })
+  registerSlowdownHandlers(slowdown)
   registerWifiHandlers(new WifiService({ store: new RouterStore(app.getPath('userData')) }))
   const scheduleStore = new ScheduleStore(app.getPath('userData'), () => broadcast(IPC.schedulesChanged, scheduler.list()))
   const scheduler = new Scheduler(scheduleStore, {
+    isEnabled: moduleOn('schedules'),
+    onProblem: (s, message) => notifier.schedule(s, message),
     tickMs: process.env.CAIRIX_SCHEDULER_TICK_MS ? Number(process.env.CAIRIX_SCHEDULER_TICK_MS) : undefined,
     isScriptActive: (scriptId) => runner.list().some((r) => r.scriptId === scriptId && (r.status === 'running' || r.status === 'stopping')),
     startScript: async (scriptId) => {
@@ -324,6 +339,7 @@ export function registerModules(): Modules {
   registerPortsHandlers(ports)
   registerAgentsHandlers(agents)
   const flight = new FlightService({
+    isEnabled: moduleOn('flight'),
     file: join(userData, 'flight.json'),
     projects: () => listWorkspaces().flatMap((w) => w.projects.map((p) => ({ id: p.id, name: p.relPath || w.name, path: p.path, trusted: w.trusted, hasGit: p.hasGit }))),
     git: (cwd, args) => git(cwd, args),
@@ -356,14 +372,63 @@ export function registerModules(): Modules {
     openExternal: (url) => shell.openExternal(url),
     openInApp: openInMacApp
   })
+  const trustedProjects = (): Array<{ id: string; name: string; hasGit: boolean; kinds: string[] }> =>
+    listWorkspaces().filter((w) => w.trusted).flatMap((w) => w.projects.map((p) => ({ id: p.id, name: p.relPath || w.name, hasGit: p.hasGit, kinds: p.kinds })))
+  const watch = new Watcher({
+    settings: () => getSettings().notifications,
+    prChecks: async () => {
+      const found = new Map<string, { projectId: string; name: string; number: number; url: string; failed: number }>()
+      for (const p of trustedProjects().filter((x) => x.hasGit)) {
+        const r = await gitService.pr(p.id)
+        const pr = r.pr
+        // Projects in one repository share a pull request: keep one.
+        if (pr && pr.state === 'OPEN' && pr.checks.failed > 0 && !found.has(pr.url)) found.set(pr.url, { projectId: p.id, name: p.name, number: pr.number, url: pr.url, failed: pr.checks.failed })
+      }
+      return [...found.values()]
+    },
+    vulns: async () => {
+      const found = new Map<string, { projectId: string; name: string; packages: string[] }>()
+      for (const p of trustedProjects().filter((x) => x.kinds.includes('node'))) {
+        const report = await health.report(p.id).catch(() => undefined)
+        const packages = [...new Set((report?.vulns?.top ?? []).filter((v) => v.severity === 'high' || v.severity === 'critical').map((v) => v.name))].sort()
+        // Apps sharing a lockfile report the same packages: keep one.
+        if (packages.length > 0 && !found.has(packages.join())) found.set(packages.join(), { projectId: p.id, name: p.name, packages })
+      }
+      return [...found.values()]
+    },
+    summary: async () => {
+      const since = Date.now() - 24 * 3_600_000
+      const counts: Array<[number, string]> = [
+        [runHistory.list().filter((r) => r.status === 'failed' && r.endedAt >= since).length, 'failed run(s) in the last day'],
+        [(await changes.overview()).length, 'project(s) with uncommitted changes'],
+        [alerts.unread(), 'unread alert(s)']
+      ]
+      return counts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(' · ') || null
+    },
+    isEnabled: moduleOn('alerts'),
+    appFocused: () => BrowserWindow.getFocusedWindow() !== null,
+    agents: () => agents.snapshot(),
+    ports: () => ports.snapshot(),
+    slow: async () => (moduleOn('slowdown')() ? slowdown.diagnose() : null),
+    changes: () => changes.overview(),
+    emit: (n) => notifier.alert(n)
+  })
+  registerAlertsHandlers(alerts)
   ports.start()
   history.start()
+  watch.start()
+  refreshTray()
 
   return {
     runner,
     ports,
+    pause: (ms) => {
+      pausedUntil = ms > 0 ? Date.now() + ms : 0
+      refreshTray()
+    },
     dispose: () => {
       supervisor.dispose()
+      watch.stop()
       flight.stop()
       scheduler.stop()
       watcher.dispose()

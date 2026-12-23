@@ -20,6 +20,9 @@ interface UiState {
   killTarget: PortEntry | null
   /** Sidebar tree nodes the user collapsed (workspace or project ids). */
   collapsed: Set<string>
+  /** Machine pages kept at the top of the sidebar; the rest sit under "More tools". */
+  pins: string[]
+  togglePin(id: string): void
   go(view: View): void
   setPalette(open: boolean): void
   setSettings(open: boolean): void
@@ -31,22 +34,24 @@ interface UiState {
 }
 
 const STORAGE_KEY = 'cairix.ui.v1'
+const DEFAULT_PINS = ['alerts', 'ports', 'processes', 'containers', 'agents', 'slowdown']
 
-function restore(): { view: View; collapsed: string[] } {
+function restore(): { view: View; collapsed: string[]; pins: string[] } {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
     return {
       view: raw.view?.kind ? raw.view : { kind: 'home' },
-      collapsed: Array.isArray(raw.collapsed) ? raw.collapsed : []
+      collapsed: Array.isArray(raw.collapsed) ? raw.collapsed : [],
+      pins: Array.isArray(raw.pins) ? raw.pins : DEFAULT_PINS
     }
   } catch {
-    return { view: { kind: 'home' }, collapsed: [] }
+    return { view: { kind: 'home' }, collapsed: [], pins: DEFAULT_PINS }
   }
 }
 
-function persist(view: View, collapsed: Set<string>): void {
+function persist({ view, collapsed, pins }: { view: View; collapsed: Set<string>; pins: string[] }): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ view, collapsed: [...collapsed] }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ view, collapsed: [...collapsed], pins }))
   } catch {
     /* storage can be unavailable; the UI just won't remember */
   }
@@ -63,6 +68,12 @@ export const useUiStore = create<UiState>((set, get) => ({
   recordingKey: false,
   killTarget: null,
   collapsed: new Set(initial.collapsed),
+  pins: initial.pins,
+  togglePin: (id) => {
+    const pins = get().pins
+    set({ pins: pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id] })
+    persist(get())
+  },
   go: (view) => {
     let next = view
     if (view.kind === 'project') {
@@ -70,7 +81,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       next = { ...view, tab: canonicalizeProjectTab(view.tab, isReviewGrouped(enabled)) }
     }
     set({ view: next })
-    persist(next, get().collapsed)
+    persist(get())
   },
   setPalette: (paletteOpen) => set({ paletteOpen }),
   setSettings: (settingsOpen) => set({ settingsOpen }),
@@ -83,6 +94,6 @@ export const useUiStore = create<UiState>((set, get) => ({
     if (next.has(id)) next.delete(id)
     else next.add(id)
     set({ collapsed: next })
-    persist(get().view, next)
+    persist(get())
   }
 }))

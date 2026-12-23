@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, realpathSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { CATCHUP_MS, describeTrigger, isDue, lastOccurrence, nextOccurrence, nextRunAt, parseTime, triggerProblem, upcomingRuns } from '../src/shared/schedules'
+import { CATCHUP_MS, MAX_AUTO_AGENT_RUNS_PER_DAY, describeTrigger, isDue, lastOccurrence, nextOccurrence, nextRunAt, parseTime, triggerProblem, upcomingRuns } from '../src/shared/schedules'
 import { Scheduler, type SchedulerDeps } from '../src/main/modules/schedules/service'
 import { ScheduleStore } from '../src/main/modules/schedules/store'
 import type { ScheduleDraft, ScheduleTrigger } from '../src/shared/types'
@@ -199,6 +199,84 @@ describe('the scheduler', () => {
     expect(h.sched.list()[0].nextRunAt).toBeUndefined() // paused: no next run
     h.store.save({ ...draft({ trigger: { kind: 'every', minutes: 30 }, enabled: true }), id: s.id }, h.now())
     expect(h.sched.list()[0].nextRunAt).toBe(h.now() + 30 * 60_000)
+  })
+})
+
+describe('background safety', () => {
+  const task = (name: string): ScheduleDraft => draft({ name, trigger: { kind: 'every', minutes: 1 }, target: { kind: 'task', projectId: 'p', prompt: name, agent: 'claude' } })
+  const run = async (h: ReturnType<typeof harness>, times: number): Promise<void> => {
+    for (let i = 0; i < times; i++) {
+      h.advance(60_000)
+      await h.sched.tick()
+    }
+  }
+
+  it('does nothing while the module is switched off', async () => {
+    let on = false
+    const h = harness({ isEnabled: () => on })
+    h.store.save(draft({ trigger: { kind: 'every', minutes: 1 } }), h.now())
+    await run(h, 3)
+    expect(h.started).toEqual([])
+    on = true
+    await run(h, 1)
+    expect(h.started).toEqual(['p:build'])
+  })
+
+  it('caps automatic agent runs per day, across restarts, but not Run now', async () => {
+    const dir = tmp()
+    const tasks: string[] = []
+    let t = at(9)
+    const make = (): { store: ScheduleStore; sched: Scheduler } => {
+      const store = new ScheduleStore(dir)
+      return { store, sched: new Scheduler(store, { isScriptActive: () => false, startScript: async () => undefined, startTask: async (x) => void tasks.push(x.prompt), headOf: async () => undefined, now: () => t }) }
+    }
+    let m = make()
+    const s = m.store.save(task('a'), t)
+    for (let i = 0; i < MAX_AUTO_AGENT_RUNS_PER_DAY + 3; i++) {
+      t += 60_000
+      await m.sched.tick()
+    }
+    expect(tasks).toHaveLength(MAX_AUTO_AGENT_RUNS_PER_DAY)
+    expect(m.store.get(s.id)).toMatchObject({ lastStatus: 'skipped', lastMessage: expect.stringContaining('limit') })
+
+    m = make() // restarting Cairix does not reset the count
+    t += 60_000
+    await m.sched.tick()
+    expect(tasks).toHaveLength(MAX_AUTO_AGENT_RUNS_PER_DAY)
+    await m.sched.runNow(s.id) // your own click still runs
+    expect(tasks).toHaveLength(MAX_AUTO_AGENT_RUNS_PER_DAY + 1)
+
+    t = at(9, 0, 16) // a new day
+    await m.sched.tick()
+    expect(tasks).toHaveLength(MAX_AUTO_AGENT_RUNS_PER_DAY + 2)
+  })
+
+  it('does not spend the allowance on a task that could not start', async () => {
+    let ok = false
+    const tasks: string[] = []
+    const h = harness({ startTask: async (x) => { if (!ok) throw new Error('no CLI'); tasks.push(x.prompt) } })
+    h.store.save(task('a'), h.now())
+    await run(h, MAX_AUTO_AGENT_RUNS_PER_DAY + 2)
+    ok = true
+    await run(h, 1)
+    expect(tasks).toEqual(['a'])
+  })
+
+  it('reports a problem once until the schedule works again, and not for Run now', async () => {
+    let ok = false
+    const problems: string[] = []
+    const h = harness({ startScript: async () => { if (!ok) throw new Error('Trust the folder first') }, onProblem: (_s, message) => problems.push(message) })
+    const s = h.store.save(draft({ trigger: { kind: 'every', minutes: 1 } }), h.now())
+    await h.sched.runNow(s.id)
+    expect(problems).toEqual([])
+    h.store.record(s.id, { lastRunAt: h.now(), lastStatus: 'started' })
+    await run(h, 3)
+    expect(problems).toEqual(['Trust the folder first'])
+    ok = true
+    await run(h, 1)
+    ok = false
+    await run(h, 1)
+    expect(problems).toHaveLength(2)
   })
 })
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { buildBrief } from '@shared/brief'
 import type { FlightEvent, GitState } from '@shared/types'
 import { Button, IconButton, InlineAlert } from '@/components/ui'
-import { errMsg } from '@/lib/util'
+import { cx, errMsg } from '@/lib/util'
 import { useAgentsStore } from '@/stores/agents-store'
 import { toast } from '@/stores/toast-store'
 
@@ -17,6 +17,7 @@ export function MorningBrief({ projectId, hasGit, trusted, isNode }: { projectId
   const [events, setEvents] = useState<FlightEvent[]>([])
   const [hidden, setHidden] = useState(dismissed.has(projectId))
   const [checking, setChecking] = useState(false)
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     setHidden(dismissed.has(projectId))
@@ -28,6 +29,7 @@ export function MorningBrief({ projectId, hasGit, trusted, isNode }: { projectId
 
   const items = useMemo(() => buildBrief({ git, events, sessions: (sessions ?? []).filter((s) => s.projectId === projectId), now: Date.now() }), [git, events, sessions, projectId])
   if (hidden || items.length === 0) return null
+  const top = items.find((i) => i.tone === 'danger') ?? items.find((i) => i.tone === 'warning') ?? items[0]
 
   const checkDeps = async (): Promise<void> => {
     setChecking(true)
@@ -43,16 +45,21 @@ export function MorningBrief({ projectId, hasGit, trusted, isNode }: { projectId
   }
 
   return (
-    <section className="mb-3 mt-3 rounded-xl border border-cx-border bg-cx-raised px-4 py-3" aria-label="Where you left off">
+    <section className="mb-2 mt-2 rounded-xl border border-cx-border bg-cx-raised px-4 py-1" aria-label="Where you left off">
       <div className="flex items-center gap-2">
-        <Coffee size={14} className="text-cx-muted" aria-hidden />
-        <h2 className="flex-1 font-medium">Where you left off</h2>
+        <Coffee size={14} className="shrink-0 text-cx-muted" aria-hidden />
+        <h2 className="shrink-0 font-medium">Where you left off</h2>
+        {/* One line by default, most urgent first, so the tab below keeps the room. */}
+        <span className={cx('min-w-0 flex-1 truncate text-sm', top.tone === 'danger' ? 'text-cx-danger' : top.tone === 'warning' ? 'text-cx-warning' : 'text-cx-muted')}>{!open && top.text}</span>
+        {items.length > 1 && <Button size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Less' : `${items.length - 1} more`}</Button>}
         {isNode && trusted && <Button size="sm" busy={checking} onClick={() => void checkDeps()} title="Uses the network">Check outdated</Button>}
         <IconButton icon={X} label="Dismiss until next launch" onClick={() => { dismissed.add(projectId); setHidden(true) }} />
       </div>
-      <div className="mt-2 space-y-1.5">
-        {items.map((it, n) => <InlineAlert key={n} tone={it.tone}>{it.text}</InlineAlert>)}
-      </div>
+      {open && (
+        <div className="mb-2 mt-1 space-y-1.5">
+          {items.map((it, n) => <InlineAlert key={n} tone={it.tone}>{it.text}</InlineAlert>)}
+        </div>
+      )}
     </section>
   )
 }

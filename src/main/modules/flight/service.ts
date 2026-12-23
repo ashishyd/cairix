@@ -15,6 +15,8 @@ export interface FlightDeps {
   /** When this script last finished well before `before`, or null. */
   lastPassAt(projectId: string, scriptName: string, before: number): number | null
   now?(): number
+  /** False while the Flight recorder module is switched off. */
+  isEnabled?(): boolean
 }
 
 const PER_PROJECT = 200
@@ -89,6 +91,12 @@ export class FlightService {
   }
 
   async tick(): Promise<void> {
+    if (this.deps.isEnabled?.() === false) {
+      // Start from a fresh baseline when switched back on: nothing from the gap is logged.
+      this.data.samples = {}
+      this.data.runsSeenAt = (this.deps.now ?? Date.now)()
+      return
+    }
     if (this.busy) return
     this.busy = true
     try {

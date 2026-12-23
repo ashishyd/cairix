@@ -19,7 +19,33 @@ const notificationsSchema = z.object({
   onlyInBackground: z.boolean(),
   runs: z.boolean(),
   tasks: z.boolean(),
-  audits: z.boolean()
+  audits: z.boolean(),
+  agents: z.boolean(),
+  servers: z.boolean(),
+  mac: z.boolean(),
+  secrets: z.boolean(),
+  checks: z.boolean(),
+  deps: z.boolean(),
+  summary: z.boolean(),
+  summaryAt: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+  quietFrom: z.string().regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/),
+  quietTo: z.string().regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/),
+  mutedProjects: z.array(z.string().max(64)).max(200)
+})
+
+/** As stored: files written before alerts existed lack the newer keys. Never use this for patches. */
+const storedNotificationsSchema = notificationsSchema.extend({
+  agents: notificationsSchema.shape.agents.default(true),
+  servers: notificationsSchema.shape.servers.default(true),
+  mac: notificationsSchema.shape.mac.default(true),
+  secrets: notificationsSchema.shape.secrets.default(true),
+  checks: notificationsSchema.shape.checks.default(false),
+  deps: notificationsSchema.shape.deps.default(false),
+  summary: notificationsSchema.shape.summary.default(false),
+  summaryAt: notificationsSchema.shape.summaryAt.default('09:00'),
+  quietFrom: notificationsSchema.shape.quietFrom.default(''),
+  quietTo: notificationsSchema.shape.quietTo.default(''),
+  mutedProjects: notificationsSchema.shape.mutedProjects.default([])
 })
 
 const learnSchema = z.object({
@@ -75,7 +101,7 @@ export const settingsSchema = z.object({
   // Lenient on read: one bad hand-edited shortcut must not throw away every other setting. The patch schema stays strict.
   keybindings: z.record(z.string().max(80), z.string().max(40)).default(DEFAULT_SETTINGS.keybindings),
   onboarding: onboardingSchema.default(DEFAULT_ONBOARDING).catch(DEFAULT_ONBOARDING),
-  notifications: notificationsSchema.default(DEFAULT_NOTIFICATIONS).catch(DEFAULT_NOTIFICATIONS),
+  notifications: storedNotificationsSchema.default(DEFAULT_NOTIFICATIONS).catch(DEFAULT_NOTIFICATIONS),
   learn: learnSchema.default(DEFAULT_LEARN).catch(DEFAULT_LEARN)
 })
 

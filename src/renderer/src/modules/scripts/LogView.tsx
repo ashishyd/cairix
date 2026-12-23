@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { findFileRefs } from '@shared/log-links'
+import { findWrappedFileRefs } from '@shared/log-links'
 import type { RunOutputEvent } from '@shared/types'
 import { IconButton } from '@/components/ui'
 import { errMsg } from '@/lib/util'
@@ -127,13 +127,19 @@ export function LogView({ runId }: { runId: string }): React.JSX.Element {
       // File paths in stack traces open at their line in your editor. Main checks the file is inside the project.
       term.registerLinkProvider({
         provideLinks(y, callback) {
-          const text = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? ''
-          const refs = findFileRefs(text)
+          // A long path wraps, so read the whole logical line this row belongs to.
+          const buf = term.buffer.active
+          let first = y - 1
+          while (first > 0 && buf.getLine(first)?.isWrapped) first--
+          const rows = [buf.getLine(first)?.translateToString(false) ?? '']
+          for (let row = first + 1; buf.getLine(row)?.isWrapped; row++) rows.push(buf.getLine(row)!.translateToString(false))
+          const text = rows.join('')
+          const refs = findWrappedFileRefs(rows, first + 1)
           callback(
             refs.length === 0
               ? undefined
               : refs.map((r) => ({
-                  range: { start: { x: r.start + 1, y }, end: { x: r.end, y } },
+                  range: { start: r.from, end: r.to },
                   text: text.slice(r.start, r.end),
                   activate: () => {
                     window.cairix.scripts.openFile(runId, r.path, r.line, r.column).catch((e) => toast.error(errMsg(e)))
