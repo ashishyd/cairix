@@ -1,8 +1,10 @@
+import { isAvailable } from '@shared/modules'
 import { FolderPlus, GitCompare, Play, Plug, ShieldCheck, Zap, type LucideIcon } from 'lucide-react'
 import { BrandLogo } from '@/components/BrandLogo'
 import { GettingStarted } from '@/components/GettingStarted'
 import { Button, EmptyState, PageHeader } from '@/components/ui'
 import { Dashboard } from '@/modules/dashboard/Dashboard'
+import { IS_MAC } from '@/lib/commands'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useUiStore } from '@/stores/ui-store'
 
@@ -16,13 +18,13 @@ export function HomeView(): React.JSX.Element {
   const workspaces = useProjectsStore((s) => s.workspaces)
 
   if (workspaces.length === 0) {
-    const tips: Array<[LucideIcon, string]> = [
-      [ShieldCheck, 'Trust a folder once — then scripts, tasks and audits can run safely'],
-      [Play, 'One-click scripts for every package.json, Python and Make target'],
-      [Plug, 'See every dev server, its port and memory, and stop it safely'],
-      [GitCompare, 'Review pending changes, fix with Claude, and learn why'],
-      [Zap, 'Press ⌘K to find and run anything']
-    ]
+    const tips = ([
+      [ShieldCheck, 'Trust a folder once — then Cairix can safely run things in it', ''],
+      [Play, 'One-click scripts for every package.json, Python and Make target', 'scripts'],
+      [Plug, 'See every dev server, its port and memory, and stop it safely', 'ports'],
+      [GitCompare, 'Review pending changes, fix with Claude, and learn why', 'changes'],
+      [Zap, 'Use the command palette to find and run anything', '']
+    ] as Array<[LucideIcon, string, string]>).filter(([, , module]) => isAvailable(module))
     return (
       <div className="mx-auto max-w-[640px] px-page-x pt-12">
         <div className="mb-6 flex flex-col items-center text-center animate-fade">
@@ -48,7 +50,7 @@ export function HomeView(): React.JSX.Element {
     <div className="mx-auto max-w-[1000px] px-page-x py-page-y">
       <PageHeader
         title={greeting()}
-        subtitle={`${projectCount} project${projectCount === 1 ? '' : 's'} · everything running on this Mac, at a glance.`}
+        subtitle={`${projectCount} project${projectCount === 1 ? '' : 's'} · everything running on this ${IS_MAC ? 'Mac' : 'computer'}, at a glance.`}
         actions={<Button size="sm" icon={FolderPlus} onClick={() => setAddFolder(true)}>Add folder</Button>}
       />
       <GettingStarted />

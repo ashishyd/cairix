@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "icons": "node scripts/make-icons.mjs",
     "dist:mac": "electron-vite build && electron-builder --mac",
+    "dist:win": "electron-vite build && electron-builder --win",
     "install:mac": "node scripts/install-to-applications.mjs",
     "deploy:mac": "pnpm dist:mac && node scripts/install-to-applications.mjs --open",
     "e2e": "node tests/e2e/smoke.mjs",

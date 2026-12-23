@@ -1,10 +1,11 @@
 import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { MODULES, isModuleEnabled } from '@shared/modules'
+import { MODULES, isAvailable, isModuleEnabled } from '@shared/modules'
 import { cleanTopic, LEVELS, LEVEL_HINT, LEVEL_LABEL, MAX_TOPICS, TOPIC_GROUPS } from '@shared/learn'
 import { ACCENTS, DEFAULT_SETTINGS, type Accent } from '@shared/settings-types'
 import type { AppInfo } from '@shared/types'
 import { cx, errMsg } from '@/lib/util'
+import { IS_MAC } from '@/lib/commands'
 import { useSettingsStore } from '@/stores/settings-store'
 import { toast } from '@/stores/toast-store'
 import { useUiStore } from '@/stores/ui-store'
@@ -17,6 +18,12 @@ const ACCENT_SWATCH: Record<Accent, string> = {
   violet: '#7042DE',
   rose: '#CD2855',
   slate: '#586882'
+}
+
+/** Module descriptions that mention agents, reworded for a machine without any. */
+const NO_AGENT_HINT: Partial<Record<string, string>> = {
+  alerts: 'Watches in the background and tells you when a server stops, the disk fills up or a secret appears in your changes.',
+  schedules: 'Run a script every few minutes, at a time of day, or when a branch changes.'
 }
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }): React.JSX.Element {
@@ -168,21 +175,25 @@ export function SettingsDialog(): React.JSX.Element {
         <Row title="Text size" hint={`${settings.fontSize}px`}>
           <input type="range" min={12} max={16} step={1} value={settings.fontSize} onChange={(e) => void patch({ fontSize: Number(e.target.value) })} aria-label="Text size" className="no-drag w-40 accent-[rgb(var(--cx-accent))]" />
         </Row>
-        <Row title="Live panel" hint="Running scripts, agents and dev servers on the right.">
+        <Row title="Live panel" hint={isAvailable('agents') ? 'Running scripts, agents and dev servers on the right.' : 'Running scripts and dev servers on the right.'}>
           <Toggle checked={settings.livePanel} onChange={(livePanel) => void patch({ livePanel })} label="Show the Live panel" />
         </Row>
         <Row title="Pulse timeline" hint="The last 8 hours of changes along the bottom.">
           <Toggle checked={settings.pulse} onChange={(pulse) => void patch({ pulse })} label="Show the Pulse timeline" />
         </Row>
+        {IS_MAC && (
         <Row title="Translucent sidebar" hint="Uses macOS vibrancy. Takes effect for new windows.">
           <Toggle checked={settings.vibrancy} onChange={(vibrancy) => void patch({ vibrancy })} label="Translucent sidebar" />
         </Row>
+        )}
       </Group>
 
       <Group title="Menu bar & shortcuts">
+        {isAvailable('ports') && (
         <Row title="Show dev server count" hint="A number beside the Cairix icon in the menu bar.">
           <Toggle checked={settings.trayShowsPortCount} onChange={(trayShowsPortCount) => void patch({ trayShowsPortCount })} label="Show dev server count" />
         </Row>
+        )}
         <Row title="Keyboard shortcuts" hint="Rebind any command, or give your own actions a key.">
           <Button size="sm" onClick={() => useUiStore.getState().setKeybindings(true)}>Customize…</Button>
         </Row>
@@ -197,12 +208,14 @@ export function SettingsDialog(): React.JSX.Element {
         </Row>
       </Group>
 
+      {isAvailable('learn') && (
       <Group title="Learning">
         <LearningSettings />
       </Group>
+      )}
 
       <Group title="Notifications">
-        <Row title="Notify me" hint="A macOS notification when a script fails or a long one finishes, when a schedule cannot start, and when an agent task or audit completes. Clicking it opens the right page. Everything also stays on the Alerts page.">
+        <Row title="Notify me" hint={`A macOS notification when a script fails or a long one finishes, when a schedule cannot start${isAvailable('tasks') ? ', and when an agent task or audit completes' : ''}. Clicking it opens the right page. Everything also stays on the Alerts page.`}>
           <Toggle checked={settings.notifications.enabled} onChange={(enabled) => void patch({ notifications: { enabled } })} label="Notify me" />
         </Row>
         <Row title="Only when Cairix is in the background" hint="Stay quiet while a Cairix window is focused.">
@@ -211,21 +224,31 @@ export function SettingsDialog(): React.JSX.Element {
         <Row title="Scripts and servers" hint="Failures, and runs that take 15 seconds or more.">
           <Toggle checked={settings.notifications.runs} disabled={!settings.notifications.enabled} onChange={(runs) => void patch({ notifications: { runs } })} label="Notify for scripts and servers" />
         </Row>
+        {isAvailable('tasks') && (
         <Row title="Agent tasks">
           <Toggle checked={settings.notifications.tasks} disabled={!settings.notifications.enabled} onChange={(tasks) => void patch({ notifications: { tasks } })} label="Notify for agent tasks" />
         </Row>
+        )}
+        {isAvailable('audit') && (
         <Row title="Audits">
           <Toggle checked={settings.notifications.audits} disabled={!settings.notifications.enabled} onChange={(audits) => void patch({ notifications: { audits } })} label="Notify for audits" />
         </Row>
+        )}
+        {isAvailable('agents') && (
         <Row title="Agents" hint="Claude Code waiting after a turn of a minute or more, or two agents editing the same files.">
           <Toggle checked={settings.notifications.agents} disabled={!settings.notifications.enabled} onChange={(agents) => void patch({ notifications: { agents } })} label="Notify for agents" />
         </Row>
+        )}
+        {isAvailable('ports') && (
         <Row title="Stopped servers" hint="A server in one of your projects that ran for a while and stopped. Cairix cannot tell a crash from Ctrl+C.">
           <Toggle checked={settings.notifications.servers} disabled={!settings.notifications.enabled} onChange={(servers) => void patch({ notifications: { servers } })} label="Notify for stopped servers" />
         </Row>
+        )}
+        {isAvailable('slowdown') && (
         <Row title="This Mac" hint="The disk is almost full, or the Mac has been slow for five minutes.">
           <Toggle checked={settings.notifications.mac} disabled={!settings.notifications.enabled} onChange={(mac) => void patch({ notifications: { mac } })} label="Notify about this Mac" />
         </Row>
+        )}
         <Row title="Secrets" hint="Uncommitted changes that look like they contain a credential.">
           <Toggle checked={settings.notifications.secrets} disabled={!settings.notifications.enabled} onChange={(secrets) => void patch({ notifications: { secrets } })} label="Notify for secrets" />
         </Row>
@@ -258,17 +281,19 @@ export function SettingsDialog(): React.JSX.Element {
         </Row>
       </Group>
 
+      {isAvailable('changes') && (
       <Group title="Code review">
         <Row title="Review with AI automatically" hint="While the Changes tab is open and pending changes settle, send only the changed lines to your local Claude CLI. Uses your Claude quota. Instant checks always run, free.">
           <Toggle checked={settings.reviewWithAi} onChange={(reviewWithAi) => void patch({ reviewWithAi })} label="Review with AI automatically" />
         </Row>
       </Group>
+      )}
 
       <Group title="Modules">
-        {MODULES.map((m) => {
+        {MODULES.filter((m) => isAvailable(m.id)).map((m) => {
           const nested = m.id === 'changes' || m.id === 'tasks' || m.id === 'audit'
           return (
-            <Row key={m.id} title={nested ? `↳ ${m.title}` : m.title} hint={m.description}>
+            <Row key={m.id} title={nested ? `↳ ${m.title}` : m.title} hint={(isAvailable('tasks') ? undefined : NO_AGENT_HINT[m.id]) ?? m.description}>
               {m.status === 'planned' ? (
                 <Chip>Planned</Chip>
               ) : (

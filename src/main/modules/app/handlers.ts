@@ -24,13 +24,14 @@ async function projectPath(raw: string): Promise<string> {
   return real
 }
 
-export function registerAppHandlers(): void {
-  handle(IPC.appInfo, z.tuple([]), (): AppInfo => ({
+export function registerAppHandlers(availability: Promise<string[]>): void {
+  handle(IPC.appInfo, z.tuple([]), async (): Promise<AppInfo> => ({
     name: app.getName(),
     version: app.getVersion(),
     electron: process.versions.electron,
     node: process.versions.node,
     platform: process.platform,
+    unavailable: await availability,
     userDataPath: app.getPath('userData')
   }))
 

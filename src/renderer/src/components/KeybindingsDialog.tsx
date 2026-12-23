@@ -1,6 +1,7 @@
 import { Keyboard, RotateCcw, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { ACTION_PREFIX, COMMANDS, comboFromEvent, comboProblem, findConflict, formatCombo, stringifyCombo, withBinding } from '@shared/keybindings'
+import { commandModule, isAvailable } from '@shared/modules'
 import { IS_MAC, useBindings } from '@/lib/commands'
 import { cx, fuzzyScore } from '@/lib/util'
 import { useActionsStore } from '@/stores/actions-store'
@@ -35,7 +36,7 @@ export function KeybindingsDialog(): React.JSX.Element {
 
   const rows: Row[] = useMemo(
     () => [
-      ...COMMANDS.map((c) => ({ id: c.id, title: c.title, group: c.group, def: c.default })),
+      ...COMMANDS.filter((c) => isAvailable(commandModule(c.id) ?? '')).map((c) => ({ id: c.id, title: c.title, group: c.group, def: c.default })),
       ...actions.map((a) => ({ id: ACTION_PREFIX + a.id, title: a.name, group: 'Your actions', def: '' }))
     ],
     [actions]

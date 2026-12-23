@@ -211,6 +211,44 @@ export const MODULES: ModuleManifest[] = [
   }
 ]
 
+export interface MachineFacts {
+  /** `process.platform` */
+  platform: string
+  claude: boolean
+  cursor: boolean
+}
+
+const NEEDS_CLAUDE = ['review', 'changes', 'audit', 'learn']
+const NEEDS_ANY_AGENT = ['tasks', 'agents']
+// shortcut: built on lsof, ps, zsh, du and process starts that cannot run .cmd files; drop an id here once it is ported.
+const NOT_ON_WINDOWS = ['health', 'shareddeps', 'ports', 'processes', 'wifi', 'slowdown', 'history', 'agents', 'actions']
+
+/** Module ids that cannot work on this machine, plus `claude` when that CLI is missing. */
+export function unavailableModules(m: MachineFacts): string[] {
+  return [...new Set([
+    ...(m.claude ? [] : ['claude', ...NEEDS_CLAUDE]),
+    ...(m.claude || m.cursor ? [] : NEEDS_ANY_AGENT),
+    ...(m.platform === 'win32' ? NOT_ON_WINDOWS : [])
+  ])]
+}
+
+// Set once at start-up in each process (main detects, the page asks main).
+let unavailable: ReadonlySet<string> = new Set()
+export const setUnavailable = (ids: readonly string[]): void => {
+  unavailable = new Set(ids)
+}
+export const isAvailable = (id: string): boolean => !unavailable.has(id)
+
+/** The module a keyboard command belongs to, if it belongs to one. */
+export function commandModule(commandId: string): string | undefined {
+  if (commandId === 'review.ai') return 'changes'
+  if (commandId === 'tasks.new') return 'tasks'
+  if (commandId.startsWith('review.')) return 'review'
+  const [group, name] = commandId.split('.')
+  if (group !== 'nav' && group !== 'project') return undefined
+  return MODULES.some((m) => m.id === name) ? name : undefined
+}
+
 export function isModuleEnabled(m: ModuleManifest, enabled: Record<string, boolean>): boolean {
-  return m.status === 'ready' && (enabled[m.id] ?? m.defaultEnabled)
+  return m.status === 'ready' && isAvailable(m.id) && (enabled[m.id] ?? m.defaultEnabled)
 }

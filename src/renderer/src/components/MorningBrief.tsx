@@ -1,5 +1,6 @@
 import { Coffee, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { isAvailable } from '@shared/modules'
 import { buildBrief } from '@shared/brief'
 import type { FlightEvent, GitState } from '@shared/types'
 import { Button, IconButton, InlineAlert } from '@/components/ui'
@@ -52,7 +53,7 @@ export function MorningBrief({ projectId, hasGit, trusted, isNode }: { projectId
         {/* One line by default, most urgent first, so the tab below keeps the room. */}
         <span className={cx('min-w-0 flex-1 truncate text-sm', top.tone === 'danger' ? 'text-cx-danger' : top.tone === 'warning' ? 'text-cx-warning' : 'text-cx-muted')}>{!open && top.text}</span>
         {items.length > 1 && <Button size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Less' : `${items.length - 1} more`}</Button>}
-        {isNode && trusted && <Button size="sm" busy={checking} onClick={() => void checkDeps()} title="Uses the network">Check outdated</Button>}
+        {isNode && trusted && isAvailable('health') && <Button size="sm" busy={checking} onClick={() => void checkDeps()} title="Uses the network">Check outdated</Button>}
         <IconButton icon={X} label="Dismiss until next launch" onClick={() => { dismissed.add(projectId); setHidden(true) }} />
       </div>
       {open && (

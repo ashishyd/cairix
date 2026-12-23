@@ -9,6 +9,12 @@ import { createTray, resourcePath } from './tray'
 import { createMainWindow, getMainWindow, sendToMainWindow, showMainWindow } from './window'
 
 app.setName('Cairix')
+// Windows shows notifications only for an app id that matches the installer's shortcut.
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.kitiumai.cairix')
+  // Windows looks in the working folder before PATH, so a repo could plant its own git.exe. This turns that off.
+  process.env.NoDefaultCurrentDirectoryInExePath = '1'
+}
 
 // Lets automated tests (and a second dev copy) run against throwaway data instead of
 // the user's real settings and project list. Must be set before the single-instance lock.
@@ -51,7 +57,7 @@ function hardenSession(): void {
 
 function buildMenu(): void {
   Menu.setApplicationMenu(
-    Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }])
+    Menu.buildFromTemplate([{ role: process.platform === 'darwin' ? 'appMenu' : 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }])
   )
 }
 

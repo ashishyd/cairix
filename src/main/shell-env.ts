@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile)
  * nested package-manager runs) and a development NODE_ENV (which `next build`
  * and friends complain about).
  */
-const LEAKY_ENV = /^(npm_|PNPM_|ELECTRON_|INIT_CWD$|NODE$|NODE_ENV$|NODE_OPTIONS$|VITE_DEV)/
+const LEAKY_ENV = /^(npm_|PNPM_|ELECTRON_|INIT_CWD$|NODE$|NODE_ENV$|NODE_OPTIONS$|VITE_DEV|NoDefaultCurrentDirectoryInExePath$)/
 
 export function cleanChildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {}
@@ -40,6 +40,8 @@ let loginEnv: Promise<Record<string, string> | null> | undefined
 
 export function getLoginEnv(): Promise<Record<string, string> | null> {
   loginEnv ??= (async () => {
+    // Windows apps already get the user's environment, and there is no login shell to ask.
+    if (process.platform === 'win32') return null
     const shell = process.env.SHELL || '/bin/zsh'
     try {
       const { stdout } = await execFileAsync(shell, ['-lic', `printf %s ${START}; env -0; printf %s ${END}`], {
@@ -74,6 +76,8 @@ export async function getResolvedPath(): Promise<string | null> {
 export async function spawnEnv(extra: NodeJS.ProcessEnv = {}): Promise<NodeJS.ProcessEnv> {
   const shell = (await getLoginEnv()) ?? {}
   const base = { ...cleanChildEnv(process.env), ...shell, ...extra }
+  // Windows separates PATH with ';' and calls it `Path`: leave it exactly as it is.
+  if (process.platform === 'win32') return base
   const parts = [...(shell.PATH ?? '').split(':'), ...(process.env.PATH ?? '').split(':')].filter(Boolean)
   if (parts.length > 0 && extra.PATH === undefined) base.PATH = [...new Set(parts)].join(':')
   return base

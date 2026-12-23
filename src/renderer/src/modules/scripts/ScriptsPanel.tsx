@@ -7,6 +7,7 @@ import { cx, errMsg, formatKb, parseArgs, timeAgo } from '@/lib/util'
 import { formatDuration, isFailure, runTrail } from '@shared/runs'
 import type { ProjectTabProps } from '@/modules/registry'
 import { usePortsStore } from '@/stores/ports-store'
+import { IS_MAC } from '@/lib/commands'
 import { useRunsStore } from '@/stores/runs-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { isActive, runForScript, useScriptsStore } from '@/stores/scripts-store'
@@ -252,7 +253,7 @@ function ScriptRow({
                 Stop
               </Button>
             </>
-          ) : script.needsTty ? (
+          ) : script.needsTty && IS_MAC ? (
             <>
               <Button size="sm" variant="primary" icon={TerminalIcon} disabled={!trusted} onClick={() => void openTerminal()} title={trusted ? 'Run in Terminal.app' : 'Trust this folder first'}>
                 Terminal

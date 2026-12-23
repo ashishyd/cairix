@@ -1,6 +1,7 @@
 import { Gauge, ImageUp, RefreshCw, Router, Sparkles, Wifi } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { WifiBand, WifiLink, WifiSnapshot } from '@shared/types'
+import { isAvailable } from '@shared/modules'
 import { channelLoads, quietChannels } from '@shared/wifi-crowd'
 import { Button, Dialog, EmptyState, IconButton, PageHeader, Segmented, Skeleton, StatusDot } from '@/components/ui'
 import { cx } from '@/lib/util'
@@ -203,7 +204,7 @@ export function WifiView(): React.JSX.Element {
           <section aria-label="What to change" className="overflow-hidden rounded-xl border border-cx-border bg-cx-raised">
             <header className="flex items-center justify-between gap-3 border-b border-cx-border bg-cx-surface px-4 py-2">
               <span className="font-medium">What to change</span>
-              {slow && <Button size="sm" variant="primary" icon={Sparkles} busy={planning} disabled={planning} onClick={speedUp}>{planning ? 'Claude is planning…' : 'Ask Claude to speed it up'}</Button>}
+              {slow && isAvailable('claude') && <Button size="sm" variant="primary" icon={Sparkles} busy={planning} disabled={planning} onClick={speedUp}>{planning ? 'Claude is planning…' : 'Ask Claude to speed it up'}</Button>}
             </header>
             {snap.tips.map((t) => (
               <div key={t.title} className="flex items-start gap-3 border-b border-cx-border/60 px-4 last:border-0" style={{ paddingTop: 'var(--cx-row-y)', paddingBottom: 'var(--cx-row-y)' }}>
@@ -216,7 +217,7 @@ export function WifiView(): React.JSX.Element {
             ))}
           </section>
 
-          {plan && (
+          {plan && isAvailable('claude') && (
             <section aria-label="Claude's plan" className="overflow-hidden rounded-xl border border-cx-border bg-cx-raised">
               <header className="flex items-center justify-between gap-3 border-b border-cx-border bg-cx-surface px-4 py-2">
                 <span className="font-medium">Claude's plan for your router</span>
@@ -239,6 +240,7 @@ export function WifiView(): React.JSX.Element {
             </section>
           )}
 
+          {isAvailable('claude') && (
           <section aria-label="Your router" className="flex items-start justify-between gap-3 rounded-xl border border-cx-border bg-cx-raised px-4 py-3">
             <span className="flex min-w-0 items-start gap-3">
               <Router size={16} className="mt-0.5 shrink-0 text-cx-muted" />
@@ -249,6 +251,7 @@ export function WifiView(): React.JSX.Element {
             </span>
             <Button size="sm" onClick={() => setEditRouter(true)}>{snap.router ? 'Edit' : 'Add router'}</Button>
           </section>
+          )}
         </div>
       )}
       {editRouter && (

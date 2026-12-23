@@ -2,6 +2,7 @@ import { ArrowRight, Bot, CircleCheck, FolderTree, GitCompare, Pin, PinOff, Play
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import type { ChangesOverviewItem, FlightEvent, Project, RunRecord, ScriptDef } from '@shared/types'
 import type { WidgetType } from '@shared/dashboard'
+import { isAvailable } from '@shared/modules'
 import { Button, Chip, IconButton, StatusDot } from '@/components/ui'
 import { cx, errMsg, formatKb, timeAgo } from '@/lib/util'
 import { useAgentsStore } from '@/stores/agents-store'
@@ -278,10 +279,10 @@ function NeedsWidget(): React.JSX.Element {
   const { alerts, markRead } = useAlertsStore()
   // Failed runs and waiting agents already have their own cards below.
   const raised = alerts.filter((a) => !a.read && (a.kind === 'servers' || a.kind === 'mac' || a.kind === 'secrets' || a.kind === 'checks' || a.kind === 'deps' || a.key?.startsWith('collision:') || a.key === undefined && a.target.kind === 'machine' && a.target.page === 'schedules'))
-  if (!items || !snap) return <Empty>Checking your projects and agents…</Empty>
+  if (!items || (!snap && isAvailable('agents'))) return <Empty>Checking your projects and agents…</Empty>
   const failures = latestFailures(records, Date.now())
-  const broken = items.filter((c) => c.errors > 0)
-  const waiting = snap.sessions.filter((s) => s.kind === 'claude' && s.status === 'idle')
+  const broken = isAvailable('changes') ? items.filter((c) => c.errors > 0) : []
+  const waiting = (snap?.sessions ?? []).filter((s) => s.kind === 'claude' && s.status === 'idle')
   if (failures.length === 0 && broken.length === 0 && waiting.length === 0 && raised.length === 0) {
     return <p className="flex items-center gap-2 rounded-lg bg-cx-success/10 p-3.5 text-cx-success"><CircleCheck size={15} /> Nothing needs you right now.</p>
   }
@@ -335,7 +336,7 @@ function ProjectCard({ project, change, running, last }: { project: Project; cha
       </div>
       <div className="mt-auto flex items-center gap-2 border-t border-cx-border/60 px-4 py-2">
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-cx-faint">{running > 0 ? `${running} running` : 'Idle'}</span>
-        <Button size="sm" onClick={() => go({ kind: 'project', projectId: project.id, tab: 'scripts' })}>Scripts</Button>
+        <Button size="sm" onClick={() => go({ kind: 'project', projectId: project.id, tab: 'scripts' })}>{isAvailable('scripts') ? 'Scripts' : 'Open'}</Button>
       </div>
     </li>
   )

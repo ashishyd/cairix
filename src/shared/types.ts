@@ -495,6 +495,8 @@ export interface AppInfo {
   electron: string
   node: string
   platform: string
+  /** Module ids that cannot work on this machine, plus `claude` when that CLI is missing. */
+  unavailable: string[]
   userDataPath: string
 }
 

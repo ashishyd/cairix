@@ -1,5 +1,6 @@
 import { CalendarClock, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { isAvailable } from '@shared/modules'
 import { describeTrigger, MAX_AUTO_AGENT_RUNS_PER_DAY, upcomingRuns } from '@shared/schedules'
 import type { Schedule, ScheduleDraft, ScriptDef, TaskAgent } from '@shared/types'
 import { Button, Chip, Dialog, EmptyState, IconButton, Segmented, Toggle } from '@/components/ui'
@@ -31,7 +32,7 @@ function Editor({ initial, onClose }: { initial: Schedule | null; onClose: () =>
   const [projectId, setProjectId] = useState(t0?.kind === 'task' ? t0.projectId : t0?.kind === 'script' ? t0.scriptId.split(':')[0] : projects[0]?.id ?? '')
   const [scripts, setScripts] = useState<ScriptDef[]>([])
   const [scriptId, setScriptId] = useState(t0?.kind === 'script' ? t0.scriptId : '')
-  const [agent, setAgent] = useState<TaskAgent>(t0?.kind === 'task' ? t0.agent : 'claude')
+  const [agent, setAgent] = useState<TaskAgent>(t0?.kind === 'task' ? t0.agent : isAvailable('claude') ? 'claude' : 'cursor')
   const [prompt, setPrompt] = useState(t0?.kind === 'task' ? t0.prompt : '')
   const [when, setWhen] = useState<When>(w0?.kind ?? 'every')
   const [amount, setAmount] = useState(w0?.kind === 'every' ? (w0.minutes % 1440 === 0 ? w0.minutes / 1440 : w0.minutes % 60 === 0 ? w0.minutes / 60 : w0.minutes) : 30)
@@ -83,7 +84,7 @@ function Editor({ initial, onClose }: { initial: Schedule | null; onClose: () =>
 
         <div>
           <span className="mb-1 block font-medium">What should run</span>
-          <Segmented value={what} onChange={setWhat} options={[{ value: 'script', label: 'A script' }, { value: 'task', label: 'An agent task' }]} />
+          <Segmented value={what} onChange={setWhat} options={[{ value: 'script' as const, label: 'A script' }, ...(isAvailable('tasks') ? [{ value: 'task' as const, label: 'An agent task' }] : [])]} />
         </div>
         <label className="block"><span className="mb-1 block text-sm text-cx-muted">Project</span>
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className={select}>{projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
@@ -94,7 +95,7 @@ function Editor({ initial, onClose }: { initial: Schedule | null; onClose: () =>
           </label>
         ) : (
           <>
-            <Segmented value={agent} onChange={setAgent} options={[{ value: 'claude', label: 'Claude Code' }, { value: 'cursor', label: 'Cursor' }]} />
+            <Segmented value={agent} onChange={setAgent} options={[...(isAvailable('claude') ? [{ value: 'claude' as const, label: 'Claude Code' }] : []), { value: 'cursor' as const, label: 'Cursor' }]} />
             <label className="block"><span className="mb-1 block text-sm text-cx-muted">Prompt (read-only: it can answer but not change files)</span>
               <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} aria-label="Task prompt" placeholder="Summarise what changed in this repository since yesterday." className="no-drag w-full resize-none rounded-lg border border-cx-border bg-cx-raised p-3 outline-none focus:border-cx-accent" />
             </label>
@@ -198,25 +199,29 @@ export function SchedulesView(): React.JSX.Element {
   }
   const what = (s: Schedule): string => (s.target.kind === 'script' ? `Runs ${s.target.label}${projectName(s.target.scriptId.split(':')[0]) ? ` in ${projectName(s.target.scriptId.split(':')[0])}` : ''}` : `Asks ${s.target.agent === 'claude' ? 'Claude' : 'Cursor'} in ${projectName(s.target.projectId) ?? 'a project'}: “${s.target.prompt.slice(0, 60)}${s.target.prompt.length > 60 ? '…' : ''}”`)
 
+  // Agent schedules are kept on disk but not shown (or run) while no agent CLI is installed.
+  const tasksOn = isAvailable('tasks')
+  const shown = list && list.filter((s) => tasksOn || s.target.kind === 'script')
+
   return (
     <div className="mx-auto max-w-[1040px] px-page-x py-page-y">
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Schedules</h1>
-          <p className="mt-0.5 text-cx-muted">Run a script or an agent task automatically. Cairix has to be open (it can sit in the menu bar). Agent tasks start on their own at most {MAX_AUTO_AGENT_RUNS_PER_DAY} times a day.</p>
+          <p className="mt-0.5 text-cx-muted">{tasksOn ? 'Run a script or an agent task automatically.' : 'Run a script automatically.'} Cairix has to be open (it can sit in the menu bar).{tasksOn && ` Agent tasks start on their own at most ${MAX_AUTO_AGENT_RUNS_PER_DAY} times a day.`}</p>
         </div>
         <Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>New schedule</Button>
       </div>
 
-      {list && list.some((s) => s.enabled && s.nextRunAt) && <NextDay list={list} />}
+      {shown && shown.some((s) => s.enabled && s.nextRunAt) && <NextDay list={shown} />}
 
-      {list && list.length === 0 ? (
+      {shown && shown.length === 0 ? (
         <EmptyState icon={CalendarClock} title="Nothing scheduled" action={<Button variant="primary" icon={Plus} onClick={() => setEditing('new')}>Create a schedule</Button>}>
-          Try a nightly build, a lint pass every hour, or an agent summary of what changed whenever you switch branches.
+          Try a nightly build or a lint pass every hour{tasksOn && ', or an agent summary of what changed whenever you switch branches'}.
         </EmptyState>
       ) : (
         <ul className="overflow-hidden rounded-xl border border-cx-border bg-cx-raised" aria-label="Schedules">
-          {list?.map((s) => (
+          {shown?.map((s) => (
             <li key={s.id} className="flex items-center gap-3 border-b border-cx-border/60 px-4 py-3 last:border-0">
               <Toggle checked={s.enabled} onChange={() => void toggle(s)} label={`${s.enabled ? 'Pause' : 'Resume'} ${s.name}`} />
               <div className="min-w-0 flex-1">

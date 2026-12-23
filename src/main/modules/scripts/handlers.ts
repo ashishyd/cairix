@@ -6,6 +6,7 @@ import { runInTerminal, shq } from '../../terminal'
 import { readFile, realpath, stat } from 'fs/promises'
 import { isAbsolute, join, sep } from 'path'
 import { parseArgs } from '@shared/args'
+import { isAvailable } from '@shared/modules'
 import { predictPorts } from '@shared/ports-predict'
 import { parseEnv, varsOf } from '../env/parse'
 import { openInEditor } from './editor'
@@ -89,6 +90,8 @@ export function registerScriptsHandlers(runner: ScriptRunner, configs: ScriptCon
   })
 
   handle(IPC.scriptsCheckPorts, z.tuple([z.string().max(600), z.array(z.string()).optional()]), async (scriptId, args): Promise<PortConflict[]> => {
+    // Without a port scanner there is nothing to compare against.
+    if (!isAvailable('ports')) return []
     const { script, project } = await resolve(scriptId)
     const cfg = configs.get(scriptId)
     const env: Record<string, string> = { ...cfg?.env, ...script.spawn.env }

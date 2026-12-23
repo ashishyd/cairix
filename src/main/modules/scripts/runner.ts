@@ -1,13 +1,16 @@
-import { spawn, type ChildProcess } from 'child_process'
+import { spawn, spawnSync, type ChildProcess } from 'child_process'
 import { randomUUID } from 'crypto'
+import { win32 } from 'path'
 import type { LogSnapshot, Project, RunInfo, RunOutputEvent } from '@shared/types'
 import { spawnEnv } from '../../shell-env'
+import { commandFor } from '../../win-exec'
 import type { ResolvedScript, SpawnSpec } from './detect'
 
 /**
  * Starts and supervises user scripts. Each run is its own process group
  * (`detached: true`) so Stop takes down the whole tree (pnpm → sh → node →
  * workers) rather than orphaning the real server behind a dead launcher.
+ * Windows has no process groups or SIGTERM: Stop ends the tree at once with taskkill.
  */
 
 const MAX_LOG_CHARS = 2_000_000
@@ -98,10 +101,14 @@ export class ScriptRunner {
     const spec = script.spawn
     const env = await spawnEnv({ FORCE_COLOR: '1', TERM: 'xterm-256color', BROWSER: 'none', ...spec.env })
     const args = buildSpawnArgs(spec, extraArgs)
-    const child = spawn(spec.file, args, {
+    const cmd = commandFor(spec.file, args, env)
+    const child = spawn(cmd.file, cmd.args, {
       cwd: spec.cwd,
       env,
-      detached: true,
+      // On Windows `detached` would open a console window.
+      detached: process.platform !== 'win32',
+      windowsHide: true,
+      windowsVerbatimArguments: cmd.windowsVerbatimArguments,
       // stdin stays an open pipe we never write to: tools like Create React App
       // exit when stdin hits EOF, which /dev/null (stdio 'ignore') would cause.
       stdio: ['pipe', 'pipe', 'pipe']
@@ -218,6 +225,12 @@ export class ScriptRunner {
   private signalGroup(run: Run, signal: NodeJS.Signals): void {
     const pid = run.info.pid
     if (pid <= 0) return
+    if (process.platform === 'win32') {
+      // Synchronous so that on quit it finishes before Cairix (and its job object) goes away.
+      const taskkill = win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')
+      spawnSync(taskkill, ['/pid', String(pid), '/t', '/f'], { windowsHide: true, timeout: 5000 })
+      return
+    }
     try {
       process.kill(-pid, signal) // negative pid = the whole process group
     } catch {

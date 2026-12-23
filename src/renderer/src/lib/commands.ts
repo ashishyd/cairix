@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { MODULES, isModuleEnabled } from '@shared/modules'
+import { MODULES, commandModule, isAvailable, isModuleEnabled } from '@shared/modules'
 import { ACTION_PREFIX, CAIRIX_COMMAND_EVENT, COMMANDS, effectiveBindings, formatCombo } from '@shared/keybindings'
 import { contributionKey, type PluginInfo } from '@shared/plugins'
 import { isReviewGrouped, isReviewNestedId, parseReviewTab, reviewTabFor, type ReviewSection } from '@shared/review'
@@ -96,6 +96,8 @@ export function runCommand(id: string): void {
     if (action) void useActionsStore.getState().request(action, { scope: 'project', projectId: ui.view.projectId })
     return
   }
+  const owner = commandModule(id)
+  if (owner && !isAvailable(owner)) return
   switch (id) {
     case 'palette.open': return ui.setPalette(!ui.paletteOpen)
     case 'settings.open': return ui.setSettings(true)

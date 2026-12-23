@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { setUnavailable } from '@shared/modules'
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from '@shared/settings-types'
 import { errMsg } from '@/lib/util'
 import { toast } from './toast-store'
@@ -14,7 +15,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   loaded: false,
   load: async () => {
-    const settings = await window.cairix.settings.get()
+    const [settings, info] = await Promise.all([window.cairix.settings.get(), window.cairix.app.info()])
+    setUnavailable(info.unavailable) // before the first draw, so hidden features never flash
     set({ settings, loaded: true })
     window.cairix.settings.onChange((s) => set({ settings: s }))
   },

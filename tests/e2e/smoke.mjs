@@ -212,6 +212,8 @@ await step('sidebar shows the nested project tree', async () => {
   if (await side.getByRole('button', { name: /^Schedules/ }).count()) throw new Error('unpinned pages should start closed')
   await side.getByRole('button', { name: 'More tools' }).click()
   await side.getByText('web-app').first().waitFor({ timeout: 5000 })
+  const scrolled = await side.locator('div.overflow-y-auto').evaluate((el) => el.scrollTop)
+  assert(scrolled > 0, 'opening More tools should scroll the new rows into view')
   const text = await side.innerText()
   assert(text.includes('apps/site') && text.includes('apps/docs'), `monorepo children not nested under mono: ${text}`)
   await settle(); await page.screenshot({ path: join(shots, '03-sidebar-tree.png') })

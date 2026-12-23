@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Code2, ExternalLink, Folder, FolderOpen, GitBranch, MoreHorizontal, ShieldAlert, ShieldCheck, SquareTerminal } from 'lucide-react'
+import { isAvailable } from '@shared/modules'
 import { canonicalizeProjectTab, isReviewGrouped, isReviewNestedId, parseReviewTab } from '@shared/review'
 import type { ExternalApp } from '@shared/types'
 import { Button, Chip, EmptyState, IconButton } from '@/components/ui'
 import { cx, errMsg } from '@/lib/util'
+import { IS_MAC } from '@/lib/commands'
 import { MorningBrief } from '@/components/MorningBrief'
 import { WorkspaceControls } from '@/components/WorkspaceControls'
 import { ActionMenu } from '@/modules/actions/ActionMenu'
@@ -55,6 +57,9 @@ function OpenInMenu({ path }: { path: string }): React.JSX.Element {
     { app: 'vscode', label: 'Open in VS Code', icon: Code2 }
   ]
 
+  // Opening in another app goes through macOS `open`; elsewhere only the file manager works.
+  const shown = IS_MAC ? items : [{ app: 'finder' as const, label: 'Show in file manager', icon: FolderOpen }]
+
   return (
     <div ref={box} className="no-drag relative">
       <IconButton
@@ -67,7 +72,7 @@ function OpenInMenu({ path }: { path: string }): React.JSX.Element {
       />
       {open && (
         <div role="menu" className="absolute right-0 top-8 z-40 min-w-[200px] overflow-hidden rounded-xl border border-cx-border bg-cx-raised py-1 shadow-xl animate-pop">
-          {items.map(({ app, label, icon: Icon }) => (
+          {shown.map(({ app, label, icon: Icon }) => (
             <button
               key={app}
               role="menuitem"
@@ -158,8 +163,8 @@ export function ProjectView({ projectId, tab }: { projectId: string; tab: string
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <WorkspaceControls projectId={project.id} trusted={workspace.trusted} />
-            <ActionMenu ctx={{ scope: 'project', projectId: project.id }} />
+            {isAvailable('scripts') && <WorkspaceControls projectId={project.id} trusted={workspace.trusted} />}
+            {isAvailable('actions') && <ActionMenu ctx={{ scope: 'project', projectId: project.id }} />}
             <OpenInMenu path={project.path} />
           </div>
         </div>

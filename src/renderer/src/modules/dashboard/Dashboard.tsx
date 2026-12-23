@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, GripVertical, LayoutGrid, Maximize2, Minimize2, Plus, RotateCcw, X } from 'lucide-react'
 import { useState } from 'react'
-import { addWidget, availableToAdd, DEFAULT_DASHBOARD, isWidgetType, moveBefore, nudge, removeWidget, setSize, WIDGETS, type DashboardItem } from '@shared/dashboard'
+import { addWidget, availableToAdd, DEFAULT_DASHBOARD, isWidgetType, moveBefore, nudge, removeWidget, setSize, widgetAvailable, WIDGETS, type DashboardItem } from '@shared/dashboard'
 import { Button, IconButton } from '@/components/ui'
 import { contributionKey } from '@shared/plugins'
 import { PluginView } from '@/modules/plugins/PluginView'
@@ -36,7 +36,7 @@ export function Dashboard(): React.JSX.Element {
   const addablePlugin = pluginWidgets.filter((w) => !layout.some((i) => i.type === w.key))
   // Unknown types (from a newer version) stay in the saved layout but are not drawn.
   // A plugin widget is drawn only while its plugin is running; otherwise it stays saved but hidden.
-  const shown = layout.filter((i) => isWidgetType(i.type) || pluginWidgets.some((w) => w.key === i.type))
+  const shown = layout.filter((i) => (isWidgetType(i.type) && widgetAvailable(i.type)) || pluginWidgets.some((w) => w.key === i.type))
 
   return (
     <div>

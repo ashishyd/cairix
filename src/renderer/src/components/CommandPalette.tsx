@@ -1,6 +1,6 @@
 import { CornerDownLeft, ExternalLink, FolderPlus, House, OctagonX, Package, Play, Plug, RefreshCw, Search, Keyboard, Puzzle, Settings, Zap, type LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MODULES, isModuleEnabled } from '@shared/modules'
+import { MODULES, isAvailable, isModuleEnabled } from '@shared/modules'
 import { useBindings, IS_MAC } from '@/lib/commands'
 import { formatCombo } from '@shared/keybindings'
 import { useEscapeKey } from '@/lib/hooks'
@@ -59,7 +59,7 @@ export function CommandPalette(): React.JSX.Element {
     let cancelled = false
     void (async () => {
       const found: Item[] = []
-      for (const ws of workspaces.filter((w) => w.trusted)) {
+      for (const ws of workspaces.filter((w) => w.trusted && isAvailable('scripts'))) {
         const lists = await Promise.allSettled(ws.projects.map((p) => window.cairix.scripts.list(p.id)))
         lists.forEach((res, i) => {
           if (res.status !== 'fulfilled') return
@@ -157,7 +157,7 @@ export function CommandPalette(): React.JSX.Element {
       }
     }
     // Your own actions, for the project you're looking at.
-    if (view.kind === 'project') {
+    if (view.kind === 'project' && isAvailable('actions')) {
       for (const a of customActions.filter((x) => x.scope === 'project')) {
         out.push({
           id: `act-${a.id}`,

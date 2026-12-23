@@ -60,7 +60,7 @@ export function GettingStarted(): React.JSX.Element | null {
         <Check size={18} className="shrink-0 text-cx-success" />
         <div className="min-w-0 flex-1">
           <p className="font-medium text-cx-success">You’re set up</p>
-          <p className="text-sm text-cx-muted">Trust → Run → Review → Task. ⌘K finds anything; ⌘⇧2–5 jumps Review sections.</p>
+          <p className="text-sm text-cx-muted">{steps.slice(1).map((s) => s.title).join(' → ')}. The command palette finds anything.</p>
         </div>
         <Button size="sm" variant="ghost" onClick={dismiss}>Dismiss</Button>
       </section>
@@ -75,7 +75,7 @@ export function GettingStarted(): React.JSX.Element | null {
             <h2 className="text-lg font-semibold">Getting started</h2>
             <Chip tone="accent">{doneCount}/{steps.length}</Chip>
           </div>
-          <p className="mt-0.5 text-sm text-cx-muted">Run it, fix it, learn it — five steps to the core loop.</p>
+          <p className="mt-0.5 text-sm text-cx-muted">Run it, fix it, learn it — {steps.length} steps to the core loop.</p>
         </div>
         <button
           onClick={dismiss}

@@ -162,12 +162,15 @@ interface PythonRunner {
 
 async function pythonRunner(dir: string): Promise<PythonRunner> {
   for (const venv of ['.venv', 'venv', 'env']) {
-    const binDir = join(dir, venv, 'bin')
-    if (await exists(join(binDir, 'python'))) return { python: [join(binDir, 'python')], binDir }
+    // Windows virtualenvs use Scripts\python.exe instead of bin/python.
+    for (const [bin, python] of [['bin', 'python'], ['Scripts', 'python.exe']]) {
+      const binDir = join(dir, venv, bin)
+      if (await exists(join(binDir, python))) return { python: [join(binDir, python)], binDir }
+    }
   }
   if (await exists(join(dir, 'uv.lock'))) return { python: ['uv', 'run', 'python'], wrap: ['uv', 'run'] }
   if (await exists(join(dir, 'poetry.lock'))) return { python: ['poetry', 'run', 'python'], wrap: ['poetry', 'run'] }
-  return { python: ['python3'] }
+  return { python: [process.platform === 'win32' ? 'python' : 'python3'] }
 }
 
 const MAIN_GUARD = /if\s+__name__\s*==\s*["']__main__["']/
@@ -200,9 +203,12 @@ async function pythonScripts(project: Project): Promise<ResolvedScript[]> {
     const entries = parseTomlStringTables(toml, ['project.scripts', 'tool.poetry.scripts'])
     for (const [name, target] of Object.entries(entries)) {
       const [mod, fn] = target.split(':')
-      const direct = runner.binDir ? join(runner.binDir, name) : null
+      let direct: string | undefined
+      for (const file of runner.binDir ? [name, `${name}.exe`] : []) {
+        if (await exists(join(runner.binDir!, file))) { direct = join(runner.binDir!, file); break }
+      }
       let spawn: SpawnSpec
-      if (direct && (await exists(direct))) spawn = { file: direct, args: [], cwd }
+      if (direct) spawn = { file: direct, args: [], cwd }
       else if (runner.wrap) spawn = { file: runner.wrap[0], args: [...runner.wrap.slice(1), name], cwd }
       else if (mod && fn) {
         spawn = {

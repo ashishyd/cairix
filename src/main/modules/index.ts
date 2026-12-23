@@ -1,6 +1,6 @@
 import { homedir } from 'os'
 import { IPC } from '@shared/ipc'
-import { isModuleEnabled, MODULES } from '@shared/modules'
+import { isAvailable, isModuleEnabled, MODULES, setUnavailable, unavailableModules } from '@shared/modules'
 import type { PortSnapshot } from '@shared/types'
 import { broadcast } from '../broadcast'
 import { getSettings } from '../settings'
@@ -20,7 +20,7 @@ import { ElectronPluginHost } from './plugins/host'
 import { registerPluginsHandlers } from './plugins/handlers'
 import { PluginManager } from './plugins/manager'
 import { registerTasksHandlers } from './tasks/handlers'
-import { TasksService } from './tasks/service'
+import { cursorBin, TasksService } from './tasks/service'
 import { registerAuditHandlers } from './audit/handlers'
 import { AuditService } from './audit/service'
 import { registerChangesHandlers } from './changes/handlers'
@@ -89,6 +89,14 @@ export interface Modules {
 
 export function registerModules(): Modules {
   let lastSnapshot: PortSnapshot | undefined
+
+  // Platform limits apply at once; which agent CLIs are installed takes a moment to find out.
+  setUnavailable(unavailableModules({ platform: process.platform, claude: true, cursor: true }))
+  const availability = Promise.all([detectCli(claudeBin()), detectCli(cursorBin())]).then(([claude, cursor]) => {
+    const ids = unavailableModules({ platform: process.platform, claude: claude.installed, cursor: cursor.installed })
+    setUnavailable(ids)
+    return ids
+  })
 
   let pausedUntil = 0
   const paused = (): boolean => Date.now() < pausedUntil
@@ -250,7 +258,7 @@ export function registerModules(): Modules {
     onUninstall: (id) => broker.purge(id)
   })
   let lastAgents: Awaited<ReturnType<AgentsService['snapshot']>>['sessions'] = []
-  setInterval(() => void agents.snapshot().then((s) => (lastAgents = s.sessions), () => undefined), 5000).unref()
+  setInterval(() => isAvailable('agents') && void agents.snapshot().then((s) => (lastAgents = s.sessions), () => undefined), 5000).unref()
 
   const gitService = new GitService({
       project: (id) => {
@@ -291,6 +299,7 @@ export function registerModules(): Modules {
   const scheduleStore = new ScheduleStore(app.getPath('userData'), () => broadcast(IPC.schedulesChanged, scheduler.list()))
   const scheduler = new Scheduler(scheduleStore, {
     isEnabled: moduleOn('schedules'),
+    canRunTasks: () => availability.then((ids) => !ids.includes('tasks')),
     onProblem: (s, message) => notifier.schedule(s, message),
     tickMs: process.env.CAIRIX_SCHEDULER_TICK_MS ? Number(process.env.CAIRIX_SCHEDULER_TICK_MS) : undefined,
     isScriptActive: (scriptId) => runner.list().some((r) => r.scriptId === scriptId && (r.status === 'running' || r.status === 'stopping')),
@@ -331,7 +340,7 @@ export function registerModules(): Modules {
     })
   )
 
-  registerAppHandlers()
+  registerAppHandlers(availability)
   registerNotifyHandlers(notifier)
   registerRunsHandlers(runHistory)
   registerProjectsHandlers(runner)
@@ -414,8 +423,8 @@ export function registerModules(): Modules {
     emit: (n) => notifier.alert(n)
   })
   registerAlertsHandlers(alerts)
-  ports.start()
-  history.start()
+  if (isAvailable('ports')) ports.start()
+  if (isAvailable('history')) history.start()
   watch.start()
   refreshTray()
 

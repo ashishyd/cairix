@@ -24,7 +24,7 @@ export async function detectCli(bin: string): Promise<AgentCli> {
   try {
     const { stdout } = await execFileAsync(bin, ['--version'], { env: await spawnEnv(), timeout: 5000 })
     value = { installed: true, version: stdout.trim().split('\n')[0]?.slice(0, 80) || undefined }
-    if (bin.endsWith('claude')) value.billing = await claudeBilling(bin)
+    if (/claude(\.exe)?$/i.test(bin)) value.billing = await claudeBilling(bin)
   } catch {
     value = { installed: false }
   }

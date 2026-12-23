@@ -12,6 +12,8 @@ export interface SchedulerDeps {
   headOf(projectId: string): Promise<string | undefined>
   /** False while the Schedules module is switched off. */
   isEnabled?(): boolean
+  /** False when no agent CLI is installed: agent schedules are then left alone. */
+  canRunTasks?(): Promise<boolean>
   /** An automatic run could not start. Told once, until that schedule works again. */
   onProblem?(schedule: StoredSchedule, message: string): void
   /** How often to check. Tests shorten it. */
@@ -56,6 +58,7 @@ export class Scheduler {
     for (const s of [...this.store.all()]) {
       if (!s.enabled || this.busy.has(s.id)) continue
       try {
+        if (s.target.kind === 'task' && (await this.deps.canRunTasks?.()) === false) continue
         if (s.trigger.kind === 'git-change') {
           const head = await this.deps.headOf(s.trigger.projectId)
           const prev = this.heads.get(s.id)

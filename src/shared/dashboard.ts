@@ -3,6 +3,8 @@
  * functions so the rules (what can be added, how reordering behaves, what is
  * thrown away on load) are tested without any UI.
  */
+import { isAvailable } from './modules'
+
 export type WidgetSize = 'half' | 'full'
 
 export interface DashboardItem {
@@ -31,6 +33,10 @@ export const WIDGETS = {
 } as const satisfies Record<string, WidgetMeta>
 
 export type WidgetType = keyof typeof WIDGETS
+
+/** Widgets that show one module's data; they are not drawn or offered when it cannot run here. */
+const WIDGET_MODULE: Partial<Record<string, string>> = { stats: 'ports', running: 'scripts', listening: 'ports', agents: 'agents', changes: 'changes', pinned: 'scripts' }
+export const widgetAvailable = (type: string): boolean => isAvailable(WIDGET_MODULE[type] ?? '')
 export const isWidgetType = (t: string): t is WidgetType => t in WIDGETS
 
 export const MAX_WIDGETS = 24
@@ -78,7 +84,7 @@ export const setSize = (list: DashboardItem[], id: string, size: WidgetSize): Da
 
 /** Widgets you can still add: each type once, except where a second copy makes sense (none yet). */
 export const availableToAdd = (list: DashboardItem[]): WidgetType[] =>
-  (Object.keys(WIDGETS) as WidgetType[]).filter((t) => !list.some((i) => i.type === t))
+  (Object.keys(WIDGETS) as WidgetType[]).filter((t) => widgetAvailable(t) && !list.some((i) => i.type === t))
 
 /** Repairs a stored layout: drops duplicates by id, caps the length. Unknown types stay (forward compatibility). */
 export function sanitize(list: DashboardItem[]): DashboardItem[] {

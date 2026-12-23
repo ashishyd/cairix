@@ -222,7 +222,7 @@ export class TasksService {
         if (signal.aborted) return reject(new Error('__cancelled__'))
         const cmd = buildCommand(req, cwd, this.bins())
         // detached: its own process group, so cancel can stop the agent AND anything it started.
-        const child = spawn(cmd.file, cmd.args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+        const child = spawn(cmd.file, cmd.args, { cwd, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
         let buf = ''
         let err = ''
         let final: { text: string; isError: boolean; costUsd?: number } | undefined

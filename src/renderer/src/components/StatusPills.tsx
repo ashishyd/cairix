@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MODULES, isModuleEnabled } from '@shared/modules'
+import { MODULES, isAvailable, isModuleEnabled } from '@shared/modules'
 import { macState, type MacStreak } from '@shared/mac-state'
 import { cx } from '@/lib/util'
 import { busyCount, useAgentsStore } from '@/stores/agents-store'
@@ -60,10 +60,12 @@ export function StatusPills(): React.JSX.Element {
           {macLabel[mac]}
         </Pill>
       )}
-      <Pill title="Open Ports" onClick={() => go({ kind: 'machine', page: 'ports' })}>
-        <span className="font-medium tabular-nums text-cx-text">{servers}</span> {servers === 1 ? 'server' : 'servers'}
-      </Pill>
-      {working > 0 && (
+      {isAvailable('ports') && (
+        <Pill title="Open Ports" onClick={() => go({ kind: 'machine', page: 'ports' })}>
+          <span className="font-medium tabular-nums text-cx-text">{servers}</span> {servers === 1 ? 'server' : 'servers'}
+        </Pill>
+      )}
+      {working > 0 && isAvailable('agents') && (
         <Pill title="Open Agents" onClick={() => go({ kind: 'machine', page: 'agents' })}>
           <StatusDot tone="warning" pulse />
           {working} {working === 1 ? 'agent' : 'agents'} working

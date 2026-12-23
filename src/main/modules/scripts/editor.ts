@@ -1,5 +1,6 @@
 import { execFile } from 'child_process'
 import { spawnEnv } from '../../shell-env'
+import { commandFor } from '../../win-exec'
 
 export interface EditorAttempt {
   file: string
@@ -9,7 +10,7 @@ export interface EditorAttempt {
 /**
  * The commands to try, in order, to open a file at a line. `cursor` and `code`
  * understand `--goto file:line:col`; the last resort opens the file in the
- * system's default editor (no line). `CAIRIX_EDITOR_BIN` replaces all of this in tests.
+ * system's default editor, or Notepad on Windows (no line). `CAIRIX_EDITOR_BIN` replaces all of this in tests.
  */
 export function editorAttempts(path: string, line?: number, column?: number, override = process.env.CAIRIX_EDITOR_BIN): EditorAttempt[] {
   const target = line ? `${path}:${line}${column ? `:${column}` : ''}` : path
@@ -17,7 +18,7 @@ export function editorAttempts(path: string, line?: number, column?: number, ove
   return [
     { file: 'cursor', args: ['--goto', target] },
     { file: 'code', args: ['--goto', target] },
-    { file: 'open', args: ['-t', path] }
+    process.platform === 'win32' ? { file: 'notepad', args: [path] } : { file: 'open', args: ['-t', path] }
   ]
 }
 
@@ -27,7 +28,13 @@ export async function openInEditor(path: string, line?: number, column?: number)
   let last: Error | null = null
   for (const a of editorAttempts(path, line, column)) {
     try {
-      await new Promise<void>((resolve, reject) => execFile(a.file, a.args, { env, timeout: 10_000 }, (err) => (err ? reject(err) : resolve())))
+      const cmd = commandFor(a.file, a.args, env)
+      // Notepad stays open until the user closes it, so it gets no time limit.
+      const timeout = a.file === 'notepad' ? 0 : 10_000
+      await new Promise<void>((resolve, reject) => {
+        const child = execFile(cmd.file, cmd.args, { env, timeout, windowsVerbatimArguments: cmd.windowsVerbatimArguments }, (err) => (err ? reject(err) : resolve()))
+        if (a.file === 'notepad') child.once('spawn', () => resolve())
+      })
       return a.file
     } catch (e) {
       last = e as Error

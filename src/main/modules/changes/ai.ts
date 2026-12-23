@@ -1,5 +1,7 @@
 import { spawn } from 'child_process'
 import { tmpdir } from 'os'
+import { existsSync } from 'fs'
+import { win32 } from 'path'
 import { z } from 'zod'
 import { redactTokens } from '@shared/redact'
 import type { Finding, Severity } from '@shared/types'
@@ -36,7 +38,24 @@ export interface RunClaudeOptions {
 }
 
 /** The Claude executable. CAIRIX_CLAUDE_BIN swaps in a fake for end-to-end tests. */
-export const claudeBin = (): string => process.env.CAIRIX_CLAUDE_BIN || 'claude'
+export const claudeBin = (): string =>
+  process.env.CAIRIX_CLAUDE_BIN || (process.platform === 'win32' ? windowsClaude(process.env, existsSync) : 'claude')
+
+/**
+ * Windows cannot start the npm `claude.cmd` shim without a shell, so find the real
+ * executable: on PATH, beside the shim's package, or where the native installer puts it.
+ */
+export function windowsClaude(env: NodeJS.ProcessEnv, exists: (path: string) => boolean): string {
+  const dirs = (env.Path ?? env.PATH ?? '').split(';').filter(Boolean)
+  if (env.USERPROFILE) dirs.push(win32.join(env.USERPROFILE, '.local', 'bin'))
+  for (const dir of dirs) {
+    const exe = win32.join(dir, 'claude.exe')
+    if (exists(exe)) return exe
+    const packaged = win32.join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
+    if (exists(win32.join(dir, 'claude.cmd')) && exists(packaged)) return packaged
+  }
+  return 'claude'
+}
 
 export async function runClaude(opts: RunClaudeOptions): Promise<CliResult> {
   const env = await spawnEnv()

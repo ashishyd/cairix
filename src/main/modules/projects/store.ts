@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { homedir } from 'os'
 import { realpath, stat } from 'fs/promises'
-import { basename, isAbsolute, join, sep } from 'path'
+import { basename, dirname, isAbsolute, join, sep } from 'path'
 import { z } from 'zod'
 import { IPC } from '@shared/ipc'
 import type { AddWorkspaceRequest, DiscoveryPreview, Project, Workspace } from '@shared/types'
@@ -86,7 +86,7 @@ async function validateFolder(raw: string): Promise<string> {
   } catch {
     throw new Error('That folder does not exist or is not readable.')
   }
-  if (real === '/' || real === homedir()) {
+  if (dirname(real) === real || real === homedir()) { // a drive or filesystem root
     throw new Error('That folder is too broad to scan. Pick the folder that holds your projects.')
   }
   return real

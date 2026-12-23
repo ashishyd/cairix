@@ -37,11 +37,16 @@ export function createMainWindow(opts: { vibrancy: boolean; showOnReady?: boolea
     minHeight: 600,
     show: false,
     title: 'Cairix',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 18, y: 18 },
-    vibrancy: opts.vibrancy ? 'sidebar' : undefined,
-    visualEffectState: 'followWindow',
-    backgroundColor: opts.vibrancy ? '#00000000' : undefined,
+    // Elsewhere the normal title bar stays, or the window would have no close button.
+    ...(process.platform === 'darwin'
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 18, y: 18 },
+          vibrancy: opts.vibrancy ? ('sidebar' as const) : undefined,
+          visualEffectState: 'followWindow' as const,
+          backgroundColor: opts.vibrancy ? '#00000000' : undefined
+        }
+      : { autoHideMenuBar: true }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,

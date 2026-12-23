@@ -1,5 +1,6 @@
 import { Square } from 'lucide-react'
 import { useMemo } from 'react'
+import { isAvailable } from '@shared/modules'
 import { cx, formatKb } from '@/lib/util'
 import { busyCount, useAgentsStore } from '@/stores/agents-store'
 import { isDevServer, usePortsStore } from '@/stores/ports-store'
@@ -39,7 +40,7 @@ export function LivePanel(): React.JSX.Element {
     <aside aria-label="Live now" className="hidden w-[272px] shrink-0 flex-col gap-5 min-[1200px]:flex overflow-y-auto border-l border-cx-border bg-cx-surface p-4">
       <h2 className="text-md font-semibold">Live now</h2>
 
-      <Group title="Scripts" empty="Nothing is running.">
+      {isAvailable('scripts') && <Group title="Scripts" empty="Nothing is running.">
         {active.map((r) => (
           <div key={r.runId} className={rowClass}>
             <StatusDot tone="success" pulse />
@@ -50,9 +51,9 @@ export function LivePanel(): React.JSX.Element {
             <IconButton icon={Square} label={`Stop ${r.scriptName}`} size={13} onClick={() => void stop(r.runId)} />
           </div>
         ))}
-      </Group>
+      </Group>}
 
-      <Group title="Agents" empty="No agents working.">
+      {isAvailable('agents') && <Group title="Agents" empty="No agents working.">
         {working.map((s) => (
           <button key={s.id} className={cx(rowClass, 'hover:bg-cx-hover')} onClick={() => go({ kind: 'machine', page: 'agents' })}>
             <StatusDot tone="warning" pulse />
@@ -62,9 +63,9 @@ export function LivePanel(): React.JSX.Element {
             </span>
           </button>
         ))}
-      </Group>
+      </Group>}
 
-      <Group title="Dev servers" empty="No dev servers listening.">
+      {isAvailable('ports') && <Group title="Dev servers" empty="No dev servers listening.">
         {servers.slice(0, 5).map((e) => (
           <button key={e.footprintPid} className={cx(rowClass, 'hover:bg-cx-hover')} onClick={() => go({ kind: 'machine', page: 'ports' })}>
             <span className="w-11 shrink-0 font-mono text-sm font-medium tabular-nums">{e.port}</span>
@@ -72,7 +73,7 @@ export function LivePanel(): React.JSX.Element {
             <span className="shrink-0 text-xs tabular-nums text-cx-faint">{formatKb(e.treeRssKb)}</span>
           </button>
         ))}
-      </Group>
+      </Group>}
 
       {servers.length > 0 && (
         <p className="text-xs text-cx-faint">

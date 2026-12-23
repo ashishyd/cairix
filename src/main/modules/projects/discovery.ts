@@ -179,7 +179,7 @@ export async function discoverProjects(rootPath: string): Promise<DiscoveryResul
 
     if (kinds.length === 0 && !hasGit) return null
 
-    const rel = relative(rootPath, dir)
+    const rel = relative(rootPath, dir).split(sep).join('/') // the UI splits on '/'
     return {
       id: projectId(dir),
       name,

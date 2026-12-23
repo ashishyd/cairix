@@ -22,5 +22,12 @@ mac:
       arch: [arm64]
     - target: zip
       arch: [arm64]
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  artifactName: '${productName}-Setup-${version}-${arch}.${ext}'
 dmg:
   artifactName: '${productName}-${version}-${arch}.${ext}'

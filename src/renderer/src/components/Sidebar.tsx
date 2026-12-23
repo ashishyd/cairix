@@ -240,7 +240,14 @@ export function Sidebar(): React.JSX.Element {
 
         {pinned.length > 0 && <Section title="This Mac">{pinned.map(item)}</Section>}
 
-        <button onClick={() => toggleCollapsed('nav:more')} aria-expanded={moreOpen} className="no-drag mt-4 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-[5px] text-left text-cx-muted hover:bg-cx-hover/50">
+        <button
+          onClick={(e) => {
+            const row = e.currentTarget
+            toggleCollapsed('nav:more')
+            // Opening adds rows below the fold, so bring them up once they are drawn.
+            if (!moreOpen) requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }))
+          }}
+          aria-expanded={moreOpen}className="no-drag mt-4 flex w-full items-center gap-1.5 rounded-lg px-2.5 py-[5px] text-left text-cx-muted hover:bg-cx-hover/50">
           {moreOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           More tools
         </button>

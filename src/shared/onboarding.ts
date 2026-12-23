@@ -4,6 +4,8 @@
  * are recorded in settings because they aren't otherwise durable.
  */
 
+import { isAvailable } from './modules'
+
 export interface OnboardingFlags {
   dismissed: boolean
   /** Set after Cairix successfully starts a script (runs aren't persisted across restarts). */
@@ -40,7 +42,7 @@ export interface OnboardingInput {
 }
 
 export function onboardingSteps(input: OnboardingInput): OnboardingStep[] {
-  return [
+  const all: OnboardingStep[] = [
     {
       id: 'add',
       title: 'Add a folder',
@@ -50,7 +52,7 @@ export function onboardingSteps(input: OnboardingInput): OnboardingStep[] {
     {
       id: 'trust',
       title: 'Trust a folder',
-      detail: 'Unlocks Run, Tasks and Audit for that folder.',
+      detail: isAvailable('claude') ? 'Unlocks Run, Tasks and Audit for that folder.' : 'Unlocks running things in that folder.',
       done: input.trusted
     },
     {
@@ -72,7 +74,10 @@ export function onboardingSteps(input: OnboardingInput): OnboardingStep[] {
       done: input.openedTasks
     }
   ]
+  return all.filter((s) => isAvailable(STEP_MODULE[s.id] ?? ''))
 }
+
+const STEP_MODULE: Partial<Record<OnboardingStepId, string>> = { run: 'scripts', changes: 'changes', tasks: 'tasks' }
 
 export function onboardingVisible(input: OnboardingInput): boolean {
   if (input.dismissed) return false

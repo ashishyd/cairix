@@ -18,8 +18,11 @@ function apply(): void {
 
 export function createTray(a: Omit<TrayActions, 'quit'>): void {
   actions = { ...a, quit: () => app.quit() }
-  const image = nativeImage.createFromPath(resourcePath('trayTemplate.png'))
-  image.setTemplateImage(true) // macOS tints it for light/dark menu bars
+  // The black template glyph is invisible on a dark Windows taskbar, so Windows gets the colour icon.
+  const image = process.platform === 'win32'
+    ? nativeImage.createFromPath(resourcePath('icon.png')).resize({ width: 16, height: 16 })
+    : nativeImage.createFromPath(resourcePath('trayTemplate.png'))
+  if (process.platform === 'darwin') image.setTemplateImage(true) // macOS tints it for light/dark menu bars
   tray = new Tray(image)
   tray.setToolTip('Cairix')
   apply()
